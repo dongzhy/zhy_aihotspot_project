@@ -543,6 +543,88 @@ function searchHotspots() {
         });
 }
 
+// ========== 监控词功能 ==========
+let monitorKeywords = [
+    { keyword: 'DeepSeek', enabled: true, hotCount: 0 },
+    { keyword: 'AI教程', enabled: true, hotCount: 0 },
+    { keyword: '程序员鱼皮', enabled: true, hotCount: 0 },
+    { keyword: 'Agent Teams', enabled: true, hotCount: 0 },
+    { keyword: 'Claude', enabled: true, hotCount: 3 },
+    { keyword: 'Vibe Coding', enabled: true, hotCount: 25 },
+];
+
+function addMonitorKeyword() {
+    const input = document.getElementById('monitor-keyword-input');
+    const keyword = input.value.trim();
+    if (!keyword) {
+        alert('请输入关键词');
+        return;
+    }
+    if (monitorKeywords.some(m => m.keyword.toLowerCase() === keyword.toLowerCase())) {
+        alert('该关键词已存在');
+        return;
+    }
+    monitorKeywords.push({ keyword, enabled: true, hotCount: 0 });
+    input.value = '';
+    renderMonitorKeywords();
+}
+
+function toggleMonitorKeyword(index) {
+    monitorKeywords[index].enabled = !monitorKeywords[index].enabled;
+    renderMonitorKeywords();
+}
+
+function deleteMonitorKeyword(index) {
+    monitorKeywords.splice(index, 1);
+    renderMonitorKeywords();
+}
+
+function renderMonitorKeywords() {
+    const container = document.getElementById('monitor-list');
+    container.innerHTML = '';
+
+    if (monitorKeywords.length === 0) {
+        container.innerHTML = `
+            <div class="p-4 border border-white/[0.08] rounded-lg bg-[rgba(255,255,255,0.02)]">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-slate-300">暂无监控词</span>
+                    <span class="text-xs text-slate-500 font-mono">--</span>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    monitorKeywords.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = `p-4 border border-white/[0.08] rounded-lg bg-[rgba(255,255,255,0.02)] ${item.enabled ? 'border-cyan-500/20' : ''}`;
+        card.innerHTML = `
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleMonitorKeyword(${index})" class="relative w-10 h-6 rounded-full bg-${item.enabled ? 'cyan-500' : 'slate-600'} transition-all focus:outline-none">
+                        <span class="absolute ${item.enabled ? 'right-2' : 'left-2'} top-[2px] w-4 h-4 bg-white rounded-full transition-all"></span>
+                    </button>
+                    <div>
+                        <div class="text-sm font-bold text-white">${item.keyword}</div>
+                        <div class="text-xs text-slate-500 font-mono">${item.hotCount} 条热点</div>
+                    </div>
+                </div>
+                <button onclick="deleteMonitorKeyword(${index})" class="text-slate-500 hover:text-rose-500 transition-colors">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+        `;
+        container.appendChild(card);
+    });
+}
+
+// 在 loadDashboard 中渲染监控词
+const originalLoadDashboard = loadDashboard;
+loadDashboard = async function() {
+    await originalLoadDashboard.call(this);
+    renderMonitorKeywords();
+};
+
 // 初始化
 document.addEventListener('DOMContentLoaded', () => {
     loadDashboard();
