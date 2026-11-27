@@ -167,7 +167,9 @@ function renderHotstream(hotspots) {
 }
 
 function renderTrendChart(data) {
-    const ctx = document.getElementById('trendChart').getContext('2d');
+    const canvas = document.getElementById('trendChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     if (trendChart) trendChart.destroy();
 
     trendChart = new Chart(ctx, {
@@ -217,7 +219,9 @@ function renderTrendChart(data) {
 }
 
 function renderCategoryChart(data) {
-    const ctx = document.getElementById('categoryChart').getContext('2d');
+    const canvas = document.getElementById('categoryChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     if (categoryChart) categoryChart.destroy();
 
     const colors = ['#22d3ee', '#a855f7', '#ef4444', '#f472b6', '#34d399', '#fbbf24', '#60a5fa', '#818cf8'];
@@ -482,6 +486,61 @@ async function saveConfig() {
 
 async function refreshData() {
     await loadDashboard();
+}
+
+// 页面切换
+function showMainPage() {
+    document.getElementById('monitor-page').classList.add('hidden');
+    document.getElementById('search-page').classList.add('hidden');
+}
+
+// 搜索热点
+function searchHotspots() {
+    const keyword = document.getElementById('search-input').value.toLowerCase();
+    const container = document.getElementById('search-results');
+    container.innerHTML = '';
+
+    // 从当前已加载的热点中搜索（需要重新获取所有热点）
+    fetch(`${API_BASE}/hotspots`)
+        .then(res => res.json())
+        .then(data => {
+            const results = data.items.filter(h =>
+                h.title.toLowerCase().includes(keyword) ||
+                h.source.toLowerCase().includes(keyword) ||
+                h.category.toLowerCase().includes(keyword)
+            );
+
+            if (results.length === 0) {
+                container.innerHTML = '<div class="p-4 text-center text-slate-500 text-sm">未找到匹配结果</div>';
+                return;
+            }
+
+            results.forEach(hotspot => {
+                const item = document.createElement('div');
+                item.className = 'p-3 border border-white/[0.04] rounded-lg bg-[rgba(255,255,255,0.02)] cursor-pointer hover:bg-[rgba(255,255,255,0.04)] transition-colors';
+                item.onclick = () => {
+                    showMainPage();
+                    viewHotspotDetail(hotspot.id);
+                };
+                item.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="text-sm font-bold text-white">${hotspot.title}</div>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="text-xs text-slate-400 font-mono">${hotspot.source}</span>
+                                <span class="text-xs font-mono text-slate-500">${hotspot.category}</span>
+                            </div>
+                        </div>
+                        <span class="text-xs font-mono text-cyan-400">${hotspot.heat_score}</span>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        })
+        .catch(err => {
+            console.error('搜索失败:', err);
+            container.innerHTML = '<div class="p-4 text-center text-rose-500 text-sm">搜索失败</div>';
+        });
 }
 
 // 初始化
