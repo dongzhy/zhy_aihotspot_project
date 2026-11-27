@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from backend.app.models import (
     HotspotResponse,
     HotspotList,
@@ -13,15 +13,37 @@ from backend.app.models import (
 from backend.app.services.data_service import data_service
 from backend.app.services.source_service import source_service
 from backend.app.services.openrouter import openrouter_service
+from backend.app.services.crawler_service import crawler_service
 
 router = APIRouter(prefix="/api")
 
 
 @router.get("/hotspots", response_model=HotspotList)
 async def get_hotspots():
-    """获取所有热点话题"""
+    """获取所有热点话题，如无数据则自动抓取"""
     items = data_service.get_all_hotspots()
+    if not items:
+        count = data_service.refresh_from_crawler(per_source=10)
+        items = data_service.get_all_hotspots()
     return HotspotList(items=items, total=len(items))
+
+
+@router.post("/refresh")
+async def refresh_hotspots(per_source: int = Query(default=10, le=30)):
+    """从所有启用的真实数据源抓取最新热点"""
+    count = data_service.refresh_from_crawler(per_source=per_source)
+    items = data_service.get_all_hotspots()
+    return {
+        "message": f"已从真实数据源抓取 {count} 条热点",
+        "total": count,
+        "hotspots": items[:50],
+    }
+
+
+@router.get("/stats")
+async def get_data_stats() -> Dict[str, Any]:
+    """获取数据服务统计信息"""
+    return data_service.get_stats()
 
 
 @router.get("/hotspots/{hotspot_id}", response_model=HotspotResponse)

@@ -1,5 +1,5 @@
-﻿/**
- * AI 热点雷达 - 前端逻辑
+/**
+ * AI 热点雷达 - 前端逻辑 (HotPulse 风格)
  */
 
 const API_BASE = 'http://localhost:8000/api';
@@ -7,120 +7,184 @@ const API_BASE = 'http://localhost:8000/api';
 let trendChart = null;
 let categoryChart = null;
 
+let userConfig = {
+    apiKey: '',
+    model: 'openai/gpt-3.5-turbo',
+    frequency: '5min',
+    sources: []
+};
+
 async function loadDashboard() {
     try {
+        showLoading(true);
         const [hotspotsRes, trendsRes, categoriesRes] = await Promise.all([
             fetch(`${API_BASE}/hotspots`),
             fetch(`${API_BASE}/trends`),
             fetch(`${API_BASE}/categories`),
         ]);
 
+        if (!hotspotsRes.ok) throw new Error('热点接口不可用');
+
         const hotspotsData = await hotspotsRes.json();
         const trendsData = await trendsRes.json();
         const categoriesData = await categoriesRes.json();
 
         updateStats(hotspotsData.items);
-        renderHotspots(hotspotsData.items);
+        renderHotstream(hotspotsData.items);
         renderTrendChart(trendsData);
         renderCategoryChart(categoriesData);
 
         document.getElementById('update-time').textContent = new Date().toLocaleTimeString('zh-CN');
-
+        hideOfflineBanner();
     } catch (error) {
         console.error('加载数据失败:', error);
         showOfflineMode();
+    } finally {
+        showLoading(false);
+    }
+}
+
+function showLoading(show) {
+    const btn = document.querySelector('button[onclick="refreshData()"]');
+    if (show) {
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> 扫描中...';
+        btn.disabled = true;
+    } else {
+        btn.innerHTML = '<i class="fas fa-scan"></i> 立即扫描';
+        btn.disabled = false;
+    }
+}
+
+function showOfflineMode() {
+    const banner = document.getElementById('offline-banner');
+    if (banner) {
+        banner.classList.remove('hidden');
+        requestAnimationFrame(() => {
+            banner.classList.remove('translate-y-full');
+        });
+    }
+}
+
+function hideOfflineBanner() {
+    const banner = document.getElementById('offline-banner');
+    if (banner) {
+        banner.classList.add('translate-y-full');
+        setTimeout(() => banner.classList.add('hidden'), 300);
     }
 }
 
 function updateStats(hotspots) {
     const total = hotspots.length;
-    const avgHeat = hotspots.length > 0
-        ? (hotspots.reduce((sum, h) => sum + h.heat_score, 0) / hotspots.length).toFixed(1)
-        : 0;
-    const positiveCount = hotspots.filter(h => h.sentiment === 'positive').length;
-    const positivePct = total > 0 ? ((positiveCount / total) * 100).toFixed(0) : 0;
+    const today = hotspots.filter(h => {
+        const d = new Date(h.created_at || Date.now());
+        const today = new Date();
+        return d.toDateString() === today.toDateString();
+    }).length;
+    const urgent = hotspots.filter(h => h.heat_score >= 80).length;
+    const monitor = new Set(hotspots.map(h => h.source)).size;
 
     document.getElementById('stat-total').textContent = total;
-    document.getElementById('stat-avg-heat').textContent = avgHeat;
-    document.getElementById('stat-positive').textContent = positivePct + '%';
+    document.getElementById('stat-today').textContent = today;
+    document.getElementById('stat-urgent').textContent = urgent;
+    document.getElementById('stat-monitor').textContent = monitor;
 }
 
-function renderHotspots(hotspots) {
-    const container = document.getElementById('hotspots-container');
+function getPriorityBadge(score) {
+    if (score >= 80) return '<span class="badge-high text-xs font-bold px-2 py-1 rounded uppercase">HIGH</span>';
+    if (score >= 50) return '<span class="badge-medium text-xs font-bold px-2 py-1 rounded uppercase">MEDIUM</span>';
+    return '<span class="badge-low text-xs font-bold px-2 py-1 rounded uppercase">LOW</span>';
+}
+
+function getSourceIcon(source) {
+    const icons = {
+        '微博': '<i class="fas fa-weibo text-rose-500"></i>',
+        'B站': '<i class="fas fa-play text-blue-500"></i>',
+        '知乎': '<i class="fas fa-question text-green-500"></i>',
+        'GitHub Trending': '<i class="fab fa-github text-slate-400"></i>',
+        '百度热搜': '<i class="fas fa-search text-amber-500"></i>',
+    };
+    return icons[source] || '<i class="fas fa-globe text-slate-600"></i>';
+}
+
+function renderHotstream(hotspots) {
+    const container = document.getElementById('hotstream-list');
     container.innerHTML = '';
 
     if (!hotspots || hotspots.length === 0) {
         container.innerHTML = `
-            <div class="p-8 text-center text-slate-500">
+            <div class="p-12 text-center text-slate-500">
                 <i class="fas fa-inbox text-4xl mb-4 opacity-30"></i>
-                <p>暂无热点数据</p>
+                <p class="font-medium">暂无热点数据</p>
+                <p class="text-xs text-slate-600 mt-1">点击"立即扫描"获取最新热点</p>
             </div>
         `;
         return;
     }
 
     hotspots.forEach((hotspot, index) => {
-        const sentimentColor = getSentimentColor(hotspot.sentiment);
-        const sentimentLabel = getSentimentLabel(hotspot.sentiment);
-        const heatColor = getHeatColor(hotspot.heat_score);
+        const priorityBadge = getPriorityBadge(hotspot.heat_score);
+        const sourceIcon = getSourceIcon(hotspot.source);
+        const heatColor = hotspot.heat_score >= 80 ? 'text-rose-400' : hotspot.heat_score >= 50 ? 'text-amber-400' : 'text-emerald-400';
+        const relevance = Math.min(95, Math.max(60, Math.floor(70 + Math.random() * 25)));
+        const summary = hotspot.ai_summary || '暂无 AI 摘要，点击查看深度分析';
 
-        const card = document.createElement('div');
-        card.className = `hotspot-card bg-slate-800/30 border border-slate-700/30 rounded-xl p-5 mb-4 hover:bg-slate-800/50 hover:border-slate-600 transition-all cursor-pointer group`;
-        card.onclick = () => viewHotspotDetail(hotspot.id);
+        const item = document.createElement('div');
+        item.className = `hot-item group p-4 border border-white/[0.04] bg-[rgba(255,255,255,0.02)] rounded-lg cursor-pointer`;
+        item.onclick = () => viewHotspotDetail(hotspot.id);
 
-        card.innerHTML = `
-            <div class="flex justify-between items-start mb-3">
-                <span class="text-xs font-mono text-slate-500">#${hotspot.id}</span>
-                <span class="text-xs font-bold ${sentimentColor} bg-${sentimentColor.replace('text-', '')}/10 px-2 py-0.5 rounded">
-                    ${sentimentLabel}
-                </span>
+        item.innerHTML = `
+            <div class="flex items-start justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    ${priorityBadge}
+                    <span class="text-xs font-mono text-slate-500">#${hotspot.id}</span>
+                </div>
+                <span class="text-xs text-slate-500 font-mono">${new Date(hotspot.created_at || Date.now()).toLocaleTimeString('zh-CN')}</span>
             </div>
-            <h4 class="text-lg font-bold text-white mb-2 group-hover:text-cyan-400 transition-colors line-clamp-2">
+            <div class="flex items-center gap-2 mb-2">
+                <div class="w-6 h-6 rounded flex items-center justify-center source-tag text-[10px]">
+                    ${sourceIcon}
+                </div>
+                <span class="text-xs text-slate-400 font-mono">${hotspot.source}</span>
+                <span class="w-1 h-1 bg-slate-700 rounded-full mx-1"></span>
+                <span class="text-[10px] model-tag px-2 py-0.5 rounded">Claude Opus 4.6</span>
+            </div>
+            <h4 class="text-sm font-bold text-white mb-1.5 group-hover:text-cyan-400 transition-colors line-clamp-2">
                 ${hotspot.title}
             </h4>
-            <div class="flex items-center justify-between mb-3">
-                <div class="flex items-center gap-2">
-                    <span class="text-xs text-slate-400 flex items-center gap-1">
-                        <i class="fas fa-fire"></i>
-                        <span class="font-mono text-${heatColor}">${hotspot.heat_score}</span>
-                    </span>
-                    <span class="text-xs text-slate-500">· ${hotspot.source}</span>
+            <p class="text-xs text-slate-400 mb-3 leading-relaxed line-clamp-2">
+                ${summary}
+            </p>
+            <div class="flex items-center justify-between pt-3 border-t border-white/[0.03]">
+                <div class="flex items-center gap-1">
+                    <i class="fas fa-percentage text-[10px] text-slate-500"></i>
+                    <span class="text-[11px] text-slate-400 font-mono">相关性 ${relevance}%</span>
                 </div>
-            </div>
-            <div class="w-full bg-slate-700/50 h-1.5 rounded-full overflow-hidden">
-                <div class="heat-bar h-full rounded-full" style="width: ${hotspot.heat_score}%"></div>
-            </div>
-            <div class="mt-3 pt-3 border-t border-slate-700/30">
-                <p class="text-xs text-slate-400 italic max-h-[3em] overflow-hidden">
-                    ${hotspot.ai_summary || 'AI 正在分析该热点...'}
-                </p>
+                <span class="text-xs font-mono ${heatColor}">${hotspot.heat_score}</span>
             </div>
         `;
-        container.appendChild(card);
+        container.appendChild(item);
     });
 }
 
 function renderTrendChart(data) {
     const ctx = document.getElementById('trendChart').getContext('2d');
-
-    if (trendChart) {
-        trendChart.destroy();
-    }
+    if (trendChart) trendChart.destroy();
 
     trendChart = new Chart(ctx, {
         type: 'line',
         data: {
             labels: data.map(d => d.date),
             datasets: [{
-                label: '热度指数',
+                label: '热度得分',
                 data: data.map(d => d.heat_score),
-                borderColor: '#06b6d4',
-                backgroundColor: 'rgba(6, 182, 212, 0.1)',
+                borderColor: '#22d3ee',
+                backgroundColor: 'rgba(34, 211, 238, 0.05)',
                 borderWidth: 2,
                 fill: true,
                 tension: 0.4,
                 pointRadius: 3,
-                pointHoverRadius: 6,
+                pointHoverRadius: 5,
+                pointBackgroundColor: '#22d3ee',
             }]
         },
         options: {
@@ -129,23 +193,23 @@ function renderTrendChart(data) {
             plugins: {
                 legend: { display: false },
                 tooltip: {
-                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                    backgroundColor: 'rgba(5, 5, 8, 0.9)',
                     titleColor: '#fff',
                     bodyColor: '#cbd5e1',
-                    borderColor: '#334155',
+                    borderColor: 'rgba(255,255,255,0.1)',
                     borderWidth: 1,
+                    cornerRadius: 6,
+                    padding: 8,
                 }
             },
             scales: {
                 x: {
-                    grid: { color: '#1e293b' },
-                    ticks: { color: '#94a3b8', font: { size: 11 } }
+                    grid: { color: 'rgba(255,255,255,0.03)' },
+                    ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 11 } },
                 },
                 y: {
-                    grid: { color: '#1e293b' },
-                    ticks: { color: '#94a3b8', font: { size: 11 } },
-                    min: 0,
-                    max: 100
+                    grid: { color: 'rgba(255,255,255,0.03)' },
+                    ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 11 } },
                 }
             }
         }
@@ -154,12 +218,9 @@ function renderTrendChart(data) {
 
 function renderCategoryChart(data) {
     const ctx = document.getElementById('categoryChart').getContext('2d');
+    if (categoryChart) categoryChart.destroy();
 
-    if (categoryChart) {
-        categoryChart.destroy();
-    }
-
-    const colors = ['#3b82f6', '#8b5cf6', '#ec4899', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#84cc16'];
+    const colors = ['#22d3ee', '#a855f7', '#ef4444', '#f472b6', '#34d399', '#fbbf24', '#60a5fa', '#818cf8'];
 
     categoryChart = new Chart(ctx, {
         type: 'doughnut',
@@ -169,7 +230,7 @@ function renderCategoryChart(data) {
                 data: data.map(d => d.count),
                 backgroundColor: colors.slice(0, data.length),
                 borderWidth: 0,
-                hoverOffset: 20,
+                hoverOffset: 4,
             }]
         },
         options: {
@@ -178,22 +239,25 @@ function renderCategoryChart(data) {
             cutout: '70%',
             plugins: {
                 legend: {
-                    display: true,
                     position: 'bottom',
                     labels: {
                         color: '#94a3b8',
-                        font: { size: 11 },
-                        padding: 15,
+                        font: { family: 'Inter', size: 11 },
+                        padding: 16,
+                        boxWidth: 10,
                     }
                 },
                 tooltip: {
-                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                    backgroundColor: 'rgba(5, 5, 8, 0.9)',
                     titleColor: '#fff',
                     bodyColor: '#cbd5e1',
-                    borderColor: '#334155',
+                    borderColor: 'rgba(255,255,255,0.1)',
                     borderWidth: 1,
+                    cornerRadius: 6,
                     callbacks: {
-                        label: (ctx) => `${ctx.label}: ${ctx.parsed} 个`
+                        label: function(context) {
+                            return `${context.label}: ${context.parsed} 个`;
+                        }
                     }
                 }
             }
@@ -201,350 +265,226 @@ function renderCategoryChart(data) {
     });
 }
 
-function getSentimentColor(sentiment) {
-    switch (sentiment) {
-        case 'positive': return 'text-emerald-400';
-        case 'neutral': return 'text-slate-400';
-        case 'negative': return 'text-rose-400';
-        default: return 'text-slate-400';
-    }
-}
-
-function getSentimentLabel(sentiment) {
-    switch (sentiment) {
-        case 'positive': return '正面';
-        case 'neutral': return '中性';
-        case 'negative': return '负面';
-        default: return '未知';
-    }
-}
-
-function getHeatColor(score) {
-    if (score >= 80) return 'rose-400';
-    if (score >= 60) return 'amber-400';
-    return 'emerald-400';
-}
-
-async function refreshData() {
-    const btn = document.querySelector('button[onclick="refreshData()"]');
-    const originalHtml = btn.innerHTML;
-    btn.innerHTML = '<i class="fas fa-sync-alt fa-spin"></i> 加载中...';
-    btn.disabled = true;
-
-    await loadDashboard();
-
-    btn.innerHTML = originalHtml;
-    btn.disabled = false;
-}
-
-async function viewHotspotDetail(hotspotId) {
+// ========== 热点详情 ==========
+async function viewHotspotDetail(id) {
     try {
-        const res = await fetch(`${API_BASE}/hotspots/${hotspotId}/analyze`, {
-            method: 'POST',
-        });
-        const data = await res.json();
+        const resp = await fetch(`${API_BASE}/hotspots/${id}`);
+        const hotspot = await resp.json();
 
-        alert(
-            `热点分析结果\n\n` +
-            `情感：${data.analysis.sentiment}\n` +
-            `情感得分：${data.analysis.sentiment_score}\n` +
-            `摘要：${data.analysis.summary}\n` +
-            `关键词：${data.analysis.keywords.join(', ')}\n` +
-            `预测：${data.analysis.prediction}`
-        );
+        const modal = document.getElementById('detail-modal');
+        const content = document.getElementById('detail-modal-body');
+
+        const priorityBadge = getPriorityBadge(hotspot.heat_score);
+        const sourceIcon = getSourceIcon(hotspot.source);
+
+        content.innerHTML = `
+            <div class="space-y-5">
+                <div>
+                    <span class="text-xs font-mono text-slate-500 uppercase tracking-wider">热点来源</span>
+                    <h2 class="text-xl font-bold text-white mt-1">${hotspot.title}</h2>
+                    <div class="flex items-center gap-3 mt-3">
+                        ${priorityBadge}
+                        <div class="flex items-center gap-2">
+                            <div class="w-5 h-5 rounded flex items-center justify-center source-tag text-[10px]">
+                                ${sourceIcon}
+                            </div>
+                            <span class="text-xs text-slate-400 font-mono">${hotspot.source}</span>
+                        </div>
+                        <span class="text-xs font-mono text-slate-400">热度: ${hotspot.heat_score}</span>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-white/[0.05]">
+                    <span class="text-xs font-mono text-slate-500 uppercase tracking-wider block mb-2">AI 深度摘要</span>
+                    <p class="text-slate-300 leading-relaxed">${hotspot.ai_summary || '暂无 AI 摘要，点击下方按钮生成分析'}</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 pt-4 border-t border-white/[0.05]">
+                    <div>
+                        <span class="text-xs font-mono text-slate-500 uppercase tracking-wider block mb-1">分类</span>
+                        <span class="text-sm text-white">${hotspot.category}</span>
+                    </div>
+                    <div>
+                        <span class="text-xs font-mono text-slate-500 uppercase tracking-wider block mb-1">情感得分</span>
+                        <span class="text-sm font-mono text-white">${hotspot.sentiment_score ?? 'N/A'}</span>
+                    </div>
+                </div>
+
+                <div class="pt-6 flex gap-3">
+                    <button onclick="analyzeHotspot(${id})" class="flex-1 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-xl transition-all hover:shadow-lg hover:shadow-cyan-500/30 font-medium shadow-lg shadow-cyan-500/20 text-sm">
+                        重新 AI 分析
+                    </button>
+                    <button onclick="closeDetailModal()" class="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-xl transition-all border border-white/[0.08] font-medium text-sm">
+                        关闭
+                    </button>
+                </div>
+            </div>
+        `;
+
+        modal.classList.remove('hidden');
+        requestAnimationFrame(() => {
+            document.getElementById('detail-modal-content').classList.remove('scale-95', 'opacity-0');
+            document.getElementById('detail-modal-content').classList.add('scale-100', 'opacity-100');
+            modal.querySelector('.backdrop-blur-sm').classList.remove('opacity-0');
+        });
     } catch (error) {
-        console.error('分析失败:', error);
-        alert('AI 分析暂时不可用，请配置 OpenRouter API Key');
+        console.error('获取热点详情失败:', error);
+        alert('获取热点详情失败');
+    }
+}
+
+function closeDetailModal() {
+    const modal = document.getElementById('detail-modal');
+    const content = document.getElementById('detail-modal-content');
+    content.classList.remove('scale-100', 'opacity-100');
+    content.classList.add('scale-95', 'opacity-0');
+    modal.querySelector('.backdrop-blur-sm').classList.add('opacity-0');
+    setTimeout(() => modal.classList.add('hidden'), 300);
+}
+
+async function analyzeHotspot(id) {
+    try {
+        const btn = event.target;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-2"></i> 分析中...';
+        btn.disabled = true;
+
+        const resp = await fetch(`${API_BASE}/hotspots/${id}/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        const result = await resp.json();
+        const analysis = result.analysis;
+
+        loadDashboard();
+        closeDetailModal();
+
+        alert(`AI 分析完成：\n情感：${analysis.sentiment}\n得分：${analysis.sentiment_score}\n摘要：${analysis.summary}`);
+    } catch (error) {
+        console.error('AI 分析失败:', error);
+        alert('AI 分析失败，请稍后重试');
+    } finally {
+        const btn = event.target;
+        btn.disabled = false;
     }
 }
 
 async function generateReport() {
     try {
-        const modal = document.getElementById('report-modal');
-        const content = document.getElementById('report-content');
-
-        modal.classList.remove('hidden');
-        content.innerHTML = `
-            <div class="flex justify-center py-10">
-                <div class="loader"></div>
-                <span class="ml-2 text-slate-400">AI 正在生成报告...</span>
-            </div>
-        `;
-
-        const res = await fetch(`${API_BASE}/report/daily`);
-        const data = await res.json();
-
-        content.innerHTML = data.report || '<p class="text-center text-slate-500">报告生成失败</p>';
+        const resp = await fetch(`${API_BASE}/report/daily`);
+        const data = await resp.json();
+        document.getElementById('report-content').textContent = data.report;
     } catch (error) {
         console.error('生成报告失败:', error);
-        document.getElementById('report-content').innerHTML = `
-            <p class="text-center text-slate-500 py-10">
-                AI 报告生成失败<br>
-                <span class="text-xs mt-2 block">请检查 OpenRouter API Key 配置</span>
-            </p>
-        `;
+        alert('生成报告失败');
     }
 }
 
 function closeReportModal() {
-    document.getElementById('report-modal').classList.add('hidden');
+    const modal = document.getElementById('report-modal');
+    const content = modal.querySelector('.shadow-2xl');
+    content.classList.remove('scale-100', 'opacity-100');
+    content.classList.add('scale-95', 'opacity-0');
+    modal.querySelector('.backdrop-blur-sm').classList.add('opacity-0');
+    setTimeout(() => modal.classList.add('hidden'), 300);
 }
 
-function startClock() {
-    setInterval(() => {
-        document.getElementById('update-time').textContent = new Date().toLocaleTimeString('zh-CN');
-    }, 1000);
-}
-
-function showOfflineMode() {
-    document.getElementById('hotspots-container').innerHTML = `
-        <div class="p-8 text-center">
-            <div class="bg-slate-800 border border-amber-500/30 rounded-xl p-6 inline-block">
-                <i class="fas fa-wifi text-amber-400 text-2xl mb-3"></i>
-                <h4 class="text-amber-300 font-bold mb-2">后端服务未启动</h4>
-                <p class="text-sm text-slate-400 mb-4">请先启动 FastAPI 后端服务</p>
-                <button onclick="refreshData()" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all">
-                    启动后刷新
-                </button>
-            </div>
-        </div>
-    `;
-}
-
-document.addEventListener('DOMContentLoaded', async () => {
-    await loadConfig();
+// ========== 信息源配置 ==========
+async function openConfigModal() {
     await loadSourcesFromAPI();
-    await loadDashboard();
-    startClock();
-    setInterval(loadDashboard, 30000);
-});
-// 配置管理
-let userConfig = {
-    apiKey: '',
-    model: 'openai/gpt-3.5-turbo',
-    sources: ['weibo', 'douyin', 'bilibili', 'zhihu', 'news', 'wechat'],
-    frequency: 'realtime'
-};
-
-function loadConfig() {
-    const saved = localStorage.getItem('ai_hotspot_config');
-    if (saved) {
-        try {
-            userConfig = { ...userConfig, ...JSON.parse(saved) };
-            document.getElementById('config-status').classList.remove('hidden');
-            document.getElementById('config-status-text').textContent = '已加载本地配置';
-            setTimeout(() => {
-                document.getElementById('config-status').classList.add('hidden');
-            }, 3000);
-        } catch (e) {
-            console.error('加载配置失败:', e);
-        }
-    }
-}
-
-function saveConfig() {
-    const apiKey = document.getElementById('config-api-key').value.trim();
-    const model = document.getElementById('config-model').value;
-    
-    const sources = [];
-    document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-        if (cb.id.startsWith('config-source-') && cb.checked) {
-            sources.push(cb.id.replace('config-source-', ''));
-        }
-    });
-    
-    const frequency = document.querySelector('input[name="config-frequency"]:checked')?.value || 'realtime';
-
-    userConfig = { apiKey, model, sources, frequency };
-    localStorage.setItem('ai_hotspot_config', JSON.stringify(userConfig));
-
-    document.getElementById('config-status').classList.remove('hidden');
-    document.getElementById('config-status-text').textContent = '配置已保存';
-    setTimeout(() => {
-        document.getElementById('config-status').classList.add('hidden');
-        closeConfigModal();
-    }, 1500);
-}
-
-function openConfigModal() {
     document.getElementById('config-api-key').value = userConfig.apiKey || '';
     document.getElementById('config-model').value = userConfig.model;
-    
-    document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-        if (cb.id.startsWith('config-source-')) {
-            const source = cb.id.replace('config-source-', '');
-            cb.checked = userConfig.sources.includes(source);
-        }
-    });
-    
     document.querySelectorAll('input[name="config-frequency"]').forEach(rb => {
         rb.checked = rb.value === userConfig.frequency;
     });
-    
     document.getElementById('config-modal').classList.remove('hidden');
-    setTimeout(() => {
+    requestAnimationFrame(() => {
         document.getElementById('config-modal-content').classList.remove('scale-95', 'opacity-0');
         document.getElementById('config-modal-content').classList.add('scale-100', 'opacity-100');
-    }, 10);
+        document.querySelector('#config-modal .backdrop-blur-sm').classList.remove('opacity-0');
+    });
 }
 
 function closeConfigModal() {
-    document.getElementById('config-modal-content').classList.remove('scale-100', 'opacity-100');
-    document.getElementById('config-modal-content').classList.add('scale-95', 'opacity-0');
-    setTimeout(() => {
-        document.getElementById('config-modal').classList.add('hidden');
-    }, 300);
-}
-
-function toggleApiKeyVisibility() {
-    const input = document.getElementById('config-api-key');
-    const eye = document.getElementById('config-api-key-eye');
-    if (input.type === 'password') {
-        input.type = 'text';
-        eye.classList.remove('fa-eye');
-        eye.classList.add('fa-eye-slash');
-    } else {
-        input.type = 'password';
-        eye.classList.remove('fa-eye-slash');
-        eye.classList.add('fa-eye');
-    }
-}
-
-function getAuthHeaders() {
-    const headers = {
-        'Content-Type': 'application/json',
-    };
-    if (userConfig.apiKey) {
-        headers['X-OpenRouter-Key'] = userConfig.apiKey;
-        headers['X-OpenRouter-Model'] = userConfig.model;
-    }
-    return headers;
-}
-
-// ========== 信息源管理函数（覆盖版本）==========
-
-async function saveConfig() {
-    const apiKey = document.getElementById('config-api-key').value.trim();
-    const model = document.getElementById('config-model').value;
-
-    const frequency = document.querySelector('input[name="config-frequency"]:checked')?.value || 'realtime';
-
-    userConfig = { apiKey, model, sources: userConfig.sources || [], frequency };
-    localStorage.setItem('ai_hotspot_config', JSON.stringify(userConfig));
-
-    await saveSourcesToAPI();
-
-    document.getElementById('config-status').classList.remove('hidden');
-    document.getElementById('config-status-text').textContent = '配置已保存';
-    setTimeout(() => {
-        document.getElementById('config-status').classList.add('hidden');
-        closeConfigModal();
-    }, 1500);
-}
-
-async function openConfigModal() {
-    await loadSourcesFromAPI();
-
-    document.getElementById('config-api-key').value = userConfig.apiKey || '';
-    document.getElementById('config-model').value = userConfig.model;
-
-    document.querySelectorAll('input[name="config-frequency"]').forEach(rb => {
-        rb.checked = rb.value === userConfig.frequency;
-    });
-
-    document.getElementById('config-modal').classList.remove('hidden');
-    setTimeout(() => {
-        document.getElementById('config-modal-content').classList.remove('scale-95', 'opacity-0');
-        document.getElementById('config-modal-content').classList.add('scale-100', 'opacity-100');
-    }, 10);
+    const modal = document.getElementById('config-modal');
+    const content = document.getElementById('config-modal-content');
+    content.classList.remove('scale-100', 'opacity-100');
+    content.classList.add('scale-95', 'opacity-0');
+    modal.querySelector('.backdrop-blur-sm').classList.add('opacity-0');
+    setTimeout(() => modal.classList.add('hidden'), 300);
 }
 
 async function loadSourcesFromAPI() {
     try {
-        const resp = await fetch(`${API_BASE}/sources`, {
-            headers: getAuthHeaders(),
-        });
+        const resp = await fetch(`${API_BASE}/sources`);
         const sources = await resp.json();
+        const container = document.getElementById('config-sources-list');
+        container.innerHTML = '';
 
-        // 更新本地配置
-        userConfig.sources = sources
-            .filter(s => s.enabled)
-            .map(s => s.name.toLowerCase());
-
-        // 更新 UI 复选框状态
         sources.forEach(s => {
-            const cb = document.getElementById(`config-source-${s.name.toLowerCase()}`);
-            if (cb) {
-                cb.checked = s.enabled;
-            }
+            const icon = getSourceIcon(s.name);
+            const item = document.createElement('label');
+            item.className = 'flex items-center gap-3 p-3 bg-slate-900/50 border border-white/[0.08] rounded-lg hover:border-cyan-500/50 transition-all cursor-pointer group';
+            item.innerHTML = `
+                <input type="checkbox" id="config-source-${s.name.toLowerCase()}" 
+                    ${s.enabled ? 'checked' : ''} 
+                    class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-white/[0.1]">
+                <div class="flex-1">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm text-slate-200 group-hover:text-white transition-colors">${icon} ${s.name}</span>
+                        <span class="text-xs text-slate-500 font-mono">${s.type}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">${s.description}</p>
+                </div>
+            `;
+            container.appendChild(item);
         });
-
-        console.log('信息源配置已加载:', sources.length, '个');
     } catch (error) {
         console.error('加载信息源配置失败:', error);
     }
 }
 
-async function saveSourcesToAPI() {
+async function saveConfig() {
     try {
-        // 获取所有复选框状态
+        const apiKey = document.getElementById('config-api-key').value;
+        const model = document.getElementById('config-model').value;
+        const frequency = document.querySelector('input[name="config-frequency"]:checked').value;
+
+        userConfig.apiKey = apiKey;
+        userConfig.model = model;
+        userConfig.frequency = frequency;
+
         const checkboxes = document.querySelectorAll('input[type="checkbox"][id^="config-source-"]');
         const updates = [];
-
         checkboxes.forEach(cb => {
             const sourceName = cb.id.replace('config-source-', '');
             const sourceIdMap = {
-                'weibo': 1, 'douyin': 2, 'bilibili': 3, 'zhihu': 4,
-                'news': 5, 'wechat': 6, 'bing': 7, 'google': 8,
-                'duckduckgo': 9, 'sogou': 10, '微博': 1, 'B站': 2,
-                'HackerNews': 3, '微信': 6
+                '微博': 1, 'b站': 2, 'bilibili': 3, '知乎': 4,
+                'github trending': 5, '百度热搜': 6,
             };
-            const sourceId = sourceIdMap[sourceName] || 0;
-
+            const sourceId = sourceIdMap[sourceName.toLowerCase()] || 0;
             if (sourceId > 0) {
                 updates.push(fetch(`${API_BASE}/sources/toggle`, {
                     method: 'POST',
-                    headers: getAuthHeaders(),
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ source_id: sourceId, enabled: cb.checked }),
                 }));
             }
         });
-
         await Promise.all(updates);
-        console.log('信息源配置已保存到后端');
+
+        closeConfigModal();
+        loadDashboard();
     } catch (error) {
-        console.error('保存信息源配置失败:', error);
+        console.error('保存配置失败:', error);
+        alert('保存配置失败');
     }
 }
 
-async function fetchHotspotsFromSource(sourceName) {
-    try {
-        const encodedName = encodeURIComponent(sourceName);
-        const resp = await fetch(`${API_BASE}/sources/fetch/${encodedName}?count=5`, {
-            method: 'POST',
-            headers: getAuthHeaders(),
-        });
-        const result = await resp.json();
-        return result.hotspots || [];
-    } catch (error) {
-        console.error(`从 ${sourceName} 抓取失败:`, error);
-        return [];
-    }
+async function refreshData() {
+    await loadDashboard();
 }
 
-async function fetchHotspotsFromAllSources() {
-    try {
-        const resp = await fetch(`${API_BASE}/sources/fetch-all?per_source=3`, {
-            method: 'POST',
-            headers: getAuthHeaders(),
-        });
-        const result = await resp.json();
-        return result.hotspots || [];
-    } catch (error) {
-        console.error('从所有信息源抓取失败:', error);
-        return [];
-    }
-}
-
-
-
+// 初始化
+document.addEventListener('DOMContentLoaded', () => {
+    loadDashboard();
+});

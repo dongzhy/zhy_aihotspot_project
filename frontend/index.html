@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI 热点雷达 | 热点话题监测看板</title>
+    <title>HotPulse - AI 热点雷达</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -11,311 +11,283 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: { 900: '#0a0a0f', 950: '#050508' },
+                        cyan: { 400: '#22d3ee', 500: '#06b6d4' },
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'slide-up': 'slideUp 0.5s ease-out forwards',
+                    },
+                    keyframes: {
+                        fadeIn: { '0%': { opacity: '0', transform: 'translateY(10px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+                        slideUp: { '0%': { opacity: '0', transform: 'translateY(20px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+                    },
+                },
+            },
+        };
+    </script>
 </head>
-<body class="bg-slate-900 text-slate-100 font-sans antialiased selection:bg-cyan-500 selection:text-white">
+<body class="bg-slate-950 text-slate-200 font-sans antialiased selection:bg-cyan-500 selection:text-white overflow-x-hidden">
 
-    <!-- 动态渐变背景 -->
-    <div class="fixed inset-0 overflow-hidden -z-10">
-        <div class="absolute top-0 left-1/4 w-96 h-96 bg-purple-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob"></div>
-        <div class="absolute top-0 left-1/2 w-96 h-96 bg-pink-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-2000"></div>
-        <div class="absolute top-0 left-3/4 w-96 h-96 bg-indigo-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-4000"></div>
-        <div class="absolute -top-48 left-96 w-96 h-96 bg-cyan-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob"></div>
-        <div class="absolute -top-48 left-1/2 w-96 h-96 bg-rose-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-2000"></div>
-        <div class="absolute -top-48 left-3/4 w-96 h-96 bg-amber-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-4000"></div>
-    </div>
-
-    <!-- 导航栏 -->
-    <nav class="fixed top-0 left-0 right-0 z-50 bg-slate-900/80 backdrop-blur-md border-b border-slate-800/50">
+    <!-- ========== 顶部导航栏 ========== -->
+    <nav class="fixed top-0 left-0 right-0 z-50 bg-slate-950/90 backdrop-blur-md border-b border-white/[0.05]">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-16">
-                <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 bg-gradient-to-br from-cyan-400 to-purple-600 rounded-lg flex items-center justify-center shadow-lg shadow-cyan-500/20">
-                        <i class="fas fa-radar text-white text-sm"></i>
+                <div class="flex items-center gap-3 cursor-pointer" onclick="location.href='index.html'">
+                    <div class="w-8 h-8 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                        <i class="fas fa-bolt text-white text-xs"></i>
                     </div>
-                    <span class="font-bold text-xl tracking-tight text-white bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-400">
-                        AI 热点雷达
-                    </span>
+                    <div>
+                        <div class="font-bold text-sm text-white tracking-tight">HotPulse</div>
+                        <div class="text-[10px] text-slate-500 uppercase tracking-wider">AI 热点雷达</div>
+                    </div>
                 </div>
-                <div class="flex items-center gap-4">
-                    <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-800/50 backdrop-blur-sm rounded-full border border-slate-700 text-xs">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                        <span class="text-emerald-400">系统运行中</span>
-                    </div>
-                    <button onclick="refreshData()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-all border border-slate-700 flex items-center gap-2">
-                        <i class="fas fa-sync-alt"></i>
-                        <span>刷新数据</span>
+                <div class="hidden md:flex items-center gap-8 text-xs font-medium text-slate-400">
+                    <a href="#" class="text-cyan-400 hover:text-cyan-300 transition-colors flex items-center gap-1">
+                        <i class="fas fa-radar"></i> 热点雷达
+                    </a>
+                    <a href="#" class="hover:text-slate-200 transition-colors flex items-center gap-1">
+                        <i class="fas fa-eye"></i> 监控词
+                    </a>
+                    <a href="#" class="hover:text-slate-200 transition-colors flex items-center gap-1">
+                        <i class="fas fa-search"></i> 搜索
+                    </a>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="refreshData()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40 flex items-center gap-2">
+                        <i class="fas fa-scan"></i> 立即扫描
                     </button>
-                    <button onclick="openConfigModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-all border border-slate-700 flex items-center gap-2">
-                        <i class="fas fa-cog"></i>
-                        <span>配置</span>
+                    <button class="relative p-2 text-slate-400 hover:text-white transition-colors">
+                        <i class="fas fa-bell text-xs"></i>
+                        <span class="absolute top-0 right-0 w-2 h-2 bg-red-500 rounded-full border-2 border-slate-950"></span>
+                        <span class="absolute top-0 right-0 text-[10px] bg-red-500 text-white px-1 py-0.5 rounded-full">9+</span>
                     </button>
                 </div>
             </div>
         </div>
     </nav>
-    <!-- 主内容 -->
-    <main class="pt-24 pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        
-        <!-- 欢迎区域 -->
-        <div class="mb-8">
-            <h1 class="text-3xl md:text-4xl font-bold text-white mb-2 bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400">
-                实时热点监测
-            </h1>
-            <p class="text-slate-400 text-sm">
-                基于 OpenRouter AI 智能分析 · 多源数据聚合 · 情感倾向识别
-            </p>
-        </div>
-        <!-- 统计卡片 -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
-            <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50 hover:border-cyan-500/50 transition-all group">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-slate-400 text-sm font-medium">监测热点总数</p>
-                        <h3 class="text-2xl font-bold text-white mt-1" id="stat-total">0</h3>
-                    </div>
-                    <div class="w-10 h-10 bg-cyan-500/10 rounded-lg flex items-center justify-center text-cyan-400 group-hover:bg-cyan-500/20 transition-all">
-                        <i class="fas fa-hashtag"></i>
-                    </div>
+
+    <!-- ========== 主内容区 ========== -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 pt-20">
+
+        <!-- 统计看板（4 卡片） -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8 fade-in">
+            
+            <div class="group relative p-6 rounded-xl border border-white/[0.06] bg-[rgba(17,17,26,0.6)] backdrop-blur-sm overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    <i class="fas fa-hashtag text-cyan-500/20 text-3xl"></i>
                 </div>
-                <div class="mt-4 flex items-center text-xs text-slate-500">
-                    <i class="fas fa-arrow-up text-emerald-400 mr-1"></i>
-                    <span>较昨日 +12%</span>
-                </div>
-            </div>
-            <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50 hover:border-purple-500/50 transition-all group">
-                <div class="flex items-center justify-between">
+                <div class="relative z-10 flex items-start justify-between">
                     <div>
-                        <p class="text-slate-400 text-sm font-medium">平均热度得分</p>
-                        <h3 class="text-2xl font-bold text-white mt-1" id="stat-avg-heat">0</h3>
+                        <p class="text-xs font-mono text-slate-500 uppercase tracking-wider mb-1">总热点</p>
+                        <h3 class="text-3xl font-bold text-white font-mono" id="stat-total">0</h3>
                     </div>
-                    <div class="w-10 h-10 bg-purple-500/10 rounded-lg flex items-center justify-center text-purple-400 group-hover:bg-purple-500/20 transition-all">
+                    <div class="w-10 h-10 bg-cyan-500/10 rounded-lg flex items-center justify-center text-cyan-400">
                         <i class="fas fa-fire"></i>
                     </div>
                 </div>
-                <div class="mt-4 flex items-center text-xs text-slate-500">
-                    <span>AI 已分析完成</span>
-                </div>
             </div>
-            <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50 hover:border-pink-500/50 transition-all group">
-                <div class="flex items-center justify-between">
+
+            <div class="group relative p-6 rounded-xl border border-white/[0.06] bg-[rgba(17,17,26,0.6)] backdrop-blur-sm overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    <i class="fas fa-clock text-blue-500/20 text-3xl"></i>
+                </div>
+                <div class="relative z-10 flex items-start justify-between">
                     <div>
-                        <p class="text-slate-400 text-sm font-medium">正面情感占比</p>
-                        <h3 class="text-2xl font-bold text-white mt-1" id="stat-positive">0%</h3>
+                        <p class="text-xs font-mono text-slate-500 uppercase tracking-wider mb-1">今日新增</p>
+                        <h3 class="text-3xl font-bold text-white font-mono" id="stat-today">0</h3>
                     </div>
-                    <div class="w-10 h-10 bg-pink-500/10 rounded-lg flex items-center justify-center text-pink-400 group-hover:bg-pink-500/20 transition-all">
-                        <i class="fas fa-heart"></i>
+                    <div class="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center text-blue-400">
+                        <i class="fas fa-plus"></i>
                     </div>
-                </div>
-                <div class="mt-4 flex items-center text-xs text-slate-500">
-                    <i class="fas fa-chart-line text-slate-500 mr-1"></i>
-                    <span>情感趋势稳定</span>
                 </div>
             </div>
-            <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50 hover:border-amber-500/50 transition-all group">
-                <div class="flex items-center justify-between">
+
+            <div class="group relative p-6 rounded-xl border border-white/[0.06] bg-[rgba(17,17,26,0.6)] backdrop-blur-sm overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    <i class="fas fa-exclamation-triangle text-rose-500/20 text-3xl"></i>
+                </div>
+                <div class="relative z-10 flex items-start justify-between">
                     <div>
-                        <p class="text-slate-400 text-sm font-medium">AI 洞察报告</p>
-                        <h3 class="text-2xl font-bold text-white mt-1">已生成</h3>
+                        <p class="text-xs font-mono text-slate-500 uppercase tracking-wider mb-1">紧急热点</p>
+                        <h3 class="text-3xl font-bold text-white font-mono" id="stat-urgent">0</h3>
                     </div>
-                    <div class="w-10 h-10 bg-amber-500/10 rounded-lg flex items-center justify-center text-amber-400 group-hover:bg-amber-500/20 transition-all">
-                        <i class="fas fa-robot"></i>
+                    <div class="w-10 h-10 bg-rose-500/10 rounded-lg flex items-center justify-center text-rose-400">
+                        <i class="fas fa-bolt"></i>
                     </div>
                 </div>
-                <button onclick="generateReport()" class="mt-4 w-full py-2 bg-gradient-to-r from-amber-500 to-orange-600 rounded-lg text-xs font-bold text-white hover:shadow-lg hover:shadow-amber-500/30 transition-all">
-                    查看 AI 报告
-                </button>
             </div>
+
+            <div class="group relative p-6 rounded-xl border border-white/[0.06] bg-[rgba(17,17,26,0.6)] backdrop-blur-sm overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    <i class="fas fa-target text-emerald-500/20 text-3xl"></i>
+                </div>
+                <div class="relative z-10 flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-mono text-slate-500 uppercase tracking-wider mb-1">监控词</p>
+                        <h3 class="text-3xl font-bold text-white font-mono" id="stat-monitor">0</h3>
+                    </div>
+                    <div class="w-10 h-10 bg-emerald-500/10 rounded-lg flex items-center justify-center text-emerald-400">
+                        <i class="fas fa-hashtag"></i>
+                    </div>
+                </div>
+            </div>
+
         </div>
-        <!-- 主要内容区域 -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        <!-- 实时热点流 -->
+        <div class="rounded-xl border border-white/[0.06] bg-[rgba(17,17,26,0.6)] backdrop-blur-sm overflow-hidden shadow-xl">
+            <div class="p-6 border-b border-white/[0.05] flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="w-6 h-6 bg-orange-500 rounded flex items-center justify-center">
+                        <i class="fas fa-fire text-[10px] text-white"></i>
+                    </div>
+                    <h3 class="font-semibold text-white text-sm">实时热点流</h3>
+                </div>
+                <span class="text-xs text-slate-500 font-mono">每 30 分钟自动更新</span>
+            </div>
             
-            <!-- 左侧：热点列表 -->
-            <div class="lg:col-span-2">
-                <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl border border-slate-700/50 overflow-hidden">
-                    <div class="p-6 border-b border-slate-700/50 flex items-center justify-between">
-                        <h2 class="flex items-center gap-2 text-lg font-bold text-white">
-                            <i class="fas fa-list text-cyan-400"></i>
-                            热点话题列表
-                        </h2>
-                        <span class="px-3 py-1 bg-slate-700/50 rounded-full text-xs text-slate-300 font-mono" id="update-time">--:--:--</span>
-                    </div>
-                    <div class="p-0" id="hotspots-container">
-                        <!-- 热点卡片将通过 JS 注入 -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- 右侧：图表 -->
-            <div class="lg:col-span-1">
-                <div class="space-y-6">
-                    <!-- 热度趋势图 -->
-                    <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl border border-slate-700/50 p-6">
-                        <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                            <i class="fas fa-chart-area text-cyan-400"></i>
-                            热度趋势 (7天)
-                        </h3>
-                        <div class="h-64">
-                            <canvas id="trendChart"></canvas>
-                        </div>
-                    </div>
-
-                    <!-- 分类分布 -->
-                    <div class="bg-slate-800/50 backdrop-blur-sm rounded-2xl border border-slate-700/50 p-6">
-                        <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                            <i class="fas fa-pie-chart text-purple-400"></i>
-                            分类分布
-                        </h3>
-                        <div class="h-64">
-                            <canvas id="categoryChart"></canvas>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- AI 洞察报告模态框 -->
-        <div id="report-modal" class="fixed inset-0 z-[60] hidden">
-            <div class="absolute inset-0 bg-slate-900/90 backdrop-blur-sm" onclick="closeReportModal()"></div>
-            <div class="absolute inset-0 flex items-center justify-center p-4">
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl shadow-cyan-500/10">
-                    <div class="flex items-center justify-between mb-6">
-                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                            <i class="fas fa-robot text-cyan-400"></i>
-                            AI 每日洞察报告
-                        </h3>
-                        <button onclick="closeReportModal()" class="text-slate-400 hover:text-white">
-                            <i class="fas fa-times"></i>
-                        </button>
-                    </div>
-                    <div class="prose prose-slate max-w-none text-slate-300" id="report-content">
-                        <p class="text-center text-slate-500 mt-10">点击左上角"查看 AI 报告"按钮生成报告...</p>
-                    </div>
-                </div>
+            <div id="hotstream-list" class="divide-y divide-white/[0.04] p-0">
+                <!-- 热点卡片由 JS 渲染 -->
             </div>
         </div>
 
     </main>
-    <!-- 配置模态框 -->
-<div id="config-modal" class="fixed inset-0 z-[70] hidden">
-    <div class="absolute inset-0 bg-slate-900/95 backdrop-blur-sm transition-opacity" onclick="closeConfigModal()"></div>
-    <div class="absolute inset-0 flex items-center justify-center p-4">
-        <div class="bg-slate-800 border border-slate-600 rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl shadow-cyan-500/20 transition-all scale-95 opacity-0" id="config-modal-content">
-            <div class="flex items-center justify-between mb-6">
-                <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                    <i class="fas fa-cog text-cyan-400"></i>
-                    系统配置
-                </h3>
-                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-white transition-colors">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div id="config-status" class="mb-6 p-3 rounded-lg bg-slate-700/30 border border-slate-600/50 text-sm text-slate-300 hidden">
-                <i class="fas fa-info-circle mr-2 text-cyan-400"></i>
-                <span id="config-status-text">配置已加载</span>
-            </div>
-            <form id="config-form" class="space-y-5">
-                <div class="space-y-3">
-                    <label class="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                        <i class="fas fa-key text-purple-400"></i>
-                        OpenRouter API 配置
-                    </label>
-                    <div class="relative">
-                        <input type="password" id="config-api-key" 
-                            placeholder="sk-or-... (留空则使用模拟数据)"
-                            class="w-full bg-slate-900 border border-slate-600 rounded-lg px-4 py-3 text-sm text-white focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all outline-none">
-                        <button type="button" onclick="toggleApiKeyVisibility()" class="absolute right-3 top-3 text-slate-500 hover:text-white transition-colors">
-                            <i class="fas fa-eye" id="config-api-key-eye"></i>
-                        </button>
-                    </div>
-                    <p class="text-xs text-slate-500 mt-1">获取 API Key: <a href="https://openrouter.ai/keys" target="_blank" class="text-cyan-400 hover:underline">openrouter.ai/keys</a></p>
-                </div>
 
-                <div class="space-y-3">
-                    <label class="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                        <i class="fas fa-brain text-purple-400"></i>
-                        AI 模型选择
-                    </label>
-                    <select id="config-model" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-4 py-3 text-sm text-white focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all outline-none">
-                        <option value="openai/gpt-3.5-turbo">GPT-3.5 Turbo (推荐，经济实惠)</option>
-                        <option value="openai/gpt-4">GPT-4 (更强分析能力)</option>
-                        <option value="anthropic/claude-3-haiku">Claude-3 Haiku</option>
-                        <option value="meta-llama/llama-3.1-8b-instruct">Llama-3.1 8B</option>
-                    </select>
-                </div>
-
-                <div class="space-y-3 border-t border-slate-700 pt-5">
-                    <label class="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                        <i class="fas fa-rss text-orange-400"></i>
-                        信息源配置
-                    </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="checkbox" id="config-source-weibo" value="weibo" class="rounded text-cyan-500 focus:ring-cyan-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-cyan-400 transition-colors">微博</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="checkbox" id="config-source-douyin" value="douyin" class="rounded text-cyan-500 focus:ring-cyan-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-cyan-400 transition-colors">抖音</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="checkbox" id="config-source-bilibili" value="bilibili" class="rounded text-cyan-500 focus:ring-cyan-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-cyan-400 transition-colors">B站</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="checkbox" id="config-source-zhihu" value="zhihu" class="rounded text-cyan-500 focus:ring-cyan-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-cyan-400 transition-colors">知乎</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="checkbox" id="config-source-news" value="news" class="rounded text-cyan-500 focus:ring-cyan-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-cyan-400 transition-colors">新闻</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="checkbox" id="config-source-wechat" value="wechat" class="rounded text-cyan-500 focus:ring-cyan-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-cyan-400 transition-colors">朋友圈</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div class="space-y-3 border-t border-slate-700 pt-5">
-                    <label class="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                        <i class="fas fa-clock text-emerald-400"></i>
-                        数据抓取频率
-                    </label>
-                    <div class="space-y-2">
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="radio" name="config-frequency" value="realtime" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">实时抓取</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="radio" name="config-frequency" value="1min" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 1 分钟</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="radio" name="config-frequency" value="5min" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 5 分钟</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="radio" name="config-frequency" value="30min" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 30 分钟</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-slate-700 rounded-lg hover:border-slate-500 transition-all cursor-pointer group">
-                            <input type="radio" name="config-frequency" value="1hour" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-slate-600">
-                            <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 1 小时</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div class="flex gap-3 pt-6 border-t border-slate-700">
-                    <button type="button" onclick="closeConfigModal()" class="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-all border border-slate-600">
-                        取消
-                    </button>
-                    <button type="button" onclick="saveConfig()" class="flex-1 py-3 bg-gradient-to-r from-cyan-500 to-purple-600 text-white rounded-lg transition-all hover:shadow-lg hover:shadow-cyan-500/30 font-medium">
-                        保存配置
+    <!-- ========== AI 深度分析模态框 ========== -->
+    <div id="detail-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity opacity-0" onclick="closeDetailModal()"></div>
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-slate-950 border border-white/[0.1] rounded-2xl shadow-2xl w-full max-w-2xl transform scale-95 opacity-0 transition-all duration-300" id="detail-modal-content">
+                <div class="p-6 border-b border-white/[0.05] flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-microscope text-cyan-400"></i> AI 深度分析
+                    </h3>
+                    <button onclick="closeDetailModal()" class="text-slate-400 hover:text-white transition-colors">
+                        <i class="fas fa-times"></i>
                     </button>
                 </div>
-            </form>
+                <div class="p-6" id="detail-modal-body">
+                    <!-- 内容由 JS 填充 -->
+                </div>
+            </div>
         </div>
     </div>
-</div>
+
+    <!-- ========== 每日报告模态框 ========== -->
+    <div id="report-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity opacity-0" onclick="closeReportModal()"></div>
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-slate-950 border border-white/[0.1] rounded-2xl shadow-2xl w-full max-w-3xl transform scale-95 opacity-0 transition-all duration-300">
+                <div class="p-6 border-b border-white/[0.05] flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-file-alt text-purple-400"></i> 每日 AI 洞察报告
+                    </h3>
+                    <button onclick="closeReportModal()" class="text-slate-400 hover:text-white transition-colors">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-6 h-[500px] overflow-y-auto font-mono text-sm text-slate-300 whitespace-pre-line bg-slate-900/50 rounded-xl border border-white/[0.05] p-4" id="report-content">
+                    <!-- 报告内容 -->
+                </div>
+                <div class="p-4 border-t border-white/[0.05] flex justify-end">
+                    <button onclick="generateReport()" class="px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-lg transition-all hover:shadow-lg hover:shadow-cyan-500/30 font-medium text-sm">
+                        重新生成报告
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 信息源配置模态框 ========== -->
+    <div id="config-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity opacity-0" onclick="closeConfigModal()"></div>
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-slate-950 border border-white/[0.1] rounded-2xl shadow-2xl w-full max-w-lg transform scale-95 opacity-0 transition-all duration-300" id="config-modal-content">
+                <div class="p-6 border-b border-white/[0.05]">
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-cog text-emerald-400"></i> 系统配置
+                    </h3>
+                </div>
+                <div class="p-6 space-y-6">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">OpenRouter API 配置</label>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">API Key</label>
+                                <input type="password" id="config-api-key" class="w-full bg-slate-900/50 border border-white/[0.1] rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">AI 模型</label>
+                                <select id="config-model" class="w-full bg-slate-900/50 border border-white/[0.1] rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all text-sm">
+                                    <option value="openai/gpt-3.5-turbo">GPT-3.5 Turbo</option>
+                                    <option value="anthropic/claude-3-haiku">Claude 3 Haiku</option>
+                                    <option value="meta-llama/llama-3.1-8b-instruct">Llama 3.1 8B</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-white/[0.05]">
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">数据抓取频率</label>
+                        <div class="space-y-2">
+                            <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-white/[0.08] rounded-lg hover:border-cyan-500/50 transition-all cursor-pointer group">
+                                <input type="radio" name="config-frequency" value="realtime" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-white/[0.1]">
+                                <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">实时抓取</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-white/[0.08] rounded-lg hover:border-cyan-500/50 transition-all cursor-pointer group">
+                                <input type="radio" name="config-frequency" value="5min" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-white/[0.1]">
+                                <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 5 分钟</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-white/[0.08] rounded-lg hover:border-cyan-500/50 transition-all cursor-pointer group">
+                                <input type="radio" name="config-frequency" value="30min" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-white/[0.1]">
+                                <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 30 分钟</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 bg-slate-900/50 border border-white/[0.08] rounded-lg hover:border-cyan-500/50 transition-all cursor-pointer group">
+                                <input type="radio" name="config-frequency" value="1hour" class="rounded text-emerald-500 focus:ring-emerald-500 bg-slate-800 border-white/[0.1]">
+                                <span class="text-sm text-slate-200 group-hover:text-emerald-400 transition-colors">每 1 小时</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-white/[0.05]">
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">启用数据源</label>
+                        <div id="config-sources-list" class="space-y-2">
+                            <!-- 信息源复选框由 JS 渲染 -->
+                        </div>
+                    </div>
+
+                    <div class="pt-6 flex gap-3">
+                        <button onclick="closeConfigModal()" class="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-xl transition-all border border-white/[0.08] font-medium">
+                            取消
+                        </button>
+                        <button onclick="saveConfig()" class="flex-1 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-xl transition-all hover:shadow-lg hover:shadow-cyan-500/30 font-medium shadow-lg shadow-cyan-500/20">
+                            保存配置
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 离线提示 -->
+    <div id="offline-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-amber-900/90 border border-amber-500/30 text-amber-200 px-6 py-3 rounded-full backdrop-blur-md shadow-lg transform translate-y-full transition-transform duration-300 hidden">
+        <div class="flex items-center gap-2">
+            <i class="fas fa-wifi text-amber-400"></i>
+            <span class="text-sm font-medium">后端未连接，显示离线模式</span>
+        </div>
+    </div>
+
     <script src="js/app.js"></script>
 </body>
 </html>
