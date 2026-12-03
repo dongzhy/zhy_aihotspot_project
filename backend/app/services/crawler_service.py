@@ -73,7 +73,12 @@ class CrawlerService:
         try:
             response = self.session.get(url, timeout=timeout)
             response.raise_for_status()
-            response.encoding = response.apparent_encoding
+            # 尝试按 utf-8 解码，失败则用 apparent_encoding
+            try:
+                response.content.decode("utf-8")
+                response.encoding = "utf-8"
+            except (UnicodeDecodeError, ValueError):
+                response.encoding = response.apparent_encoding
             return response.text
         except Exception as e:
             print(f"[Crawler] 请求失败 {url}: {e}")
@@ -217,30 +222,275 @@ class CrawlerService:
             print(f"[Crawler] GitHub解析失败: {e}")
             return []
 
-    def fetch_baidu_hot(self, count: int = 20) -> List[Dict[str, Any]]:
-        html = self._safe_request(self.DATA_SOURCES["baidu"]["url"])
+    # ========== 国内搜索源（无需 API Key） ==========
+
+    def search_baidu(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """百度搜索 - 无需 API Key"""
+        url = f"https://www.baidu.com/s?wd={requests.utils.quote(keyword)}"
+        html = self._safe_request(url)
         if not html:
             return []
         try:
             soup = BeautifulSoup(html, "lxml")
             hotspots = []
-            items = soup.select(".category-wrap_iQLoo") or soup.find_all("div", class_=re.compile("hot-dow"))
+            items = soup.select("div.result.c-container, div.result")
             for i, item in enumerate(items[:count]):
-                title_elem = item.select_one(".content_c3YWt") or item.find("a")
+                title_elem = item.select_one("h3 a, h3.t a, .c-title a")
                 if not title_elem:
                     continue
                 title = title_elem.get_text(strip=True)
                 if not title:
                     continue
-                url = title_elem.get("href", "") if title_elem.name == "a" else ""
-                if url and not url.startswith("http"):
-                    url = "https://top.baidu.com" + url
+                link = title_elem.get("href", "")
+                desc_elem = item.select_one(".c-abstract, .content-right")
+                description = desc_elem.get_text(strip=True) if desc_elem else ""
                 hotspots.append({
                     "title": title,
                     "category": self._categorize(title),
                     "heat_score": self._calc_heat_score(i + 1, count),
+                    "source": "百度搜索",
+                    "url": link,
+                    "description": description,
+                    "created_at": datetime.now().isoformat(),
+                    "sentiment": None,
+                    "sentiment_score": None,
+                    "ai_summary": None,
+                })
+            return hotspots
+        except Exception as e:
+            print(f"[Crawler] 百度搜索失败: {e}")
+            return []
+
+    def search_bing(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """Bing 搜索 - 无需 API Key"""
+        url = f"https://cn.bing.com/search?q={requests.utils.quote(keyword)}"
+        html = self._safe_request(url)
+        if not html:
+            return []
+        try:
+            soup = BeautifulSoup(html, "lxml")
+            hotspots = []
+            items = soup.select("li.b_algo")
+            for i, item in enumerate(items[:count]):
+                title_elem = item.select_one("h2 a")
+                if not title_elem:
+                    continue
+                title = title_elem.get_text(strip=True)
+                if not title:
+                    continue
+                link = title_elem.get("href", "")
+                desc_elem = item.select_one(".b_caption p, .b_snippet")
+                description = desc_elem.get_text(strip=True) if desc_elem else ""
+                hotspots.append({
+                    "title": title,
+                    "category": self._categorize(title),
+                    "heat_score": self._calc_heat_score(i + 1, count),
+                    "source": "Bing搜索",
+                    "url": link,
+                    "description": description,
+                    "created_at": datetime.now().isoformat(),
+                    "sentiment": None,
+                    "sentiment_score": None,
+                    "ai_summary": None,
+                })
+            return hotspots
+        except Exception as e:
+            print(f"[Crawler] Bing搜索失败: {e}")
+            return []
+
+    def search_weibo_user(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """微博搜索用户/账号 - 无需 API Key"""
+        url = f"https://s.weibo.com/user?q={requests.utils.quote(keyword)}"
+        html = self._safe_request(url)
+        if not html:
+            return []
+        try:
+            soup = BeautifulSoup(html, "lxml")
+            hotspots = []
+            items = soup.select("div.card.user-card, div.card-wrap")
+            for i, item in enumerate(items[:count]):
+                name_elem = item.select_one("a.name, .name a, .txt a")
+                if not name_elem:
+                    continue
+                name = name_elem.get_text(strip=True)
+                if not name:
+                    continue
+                link = name_elem.get("href", "")
+                if link and not link.startswith("http"):
+                    link = "https://s.weibo.com" + link
+                info_elem = item.select_one(".tip2, .follow-info")
+                info = info_elem.get_text(strip=True) if info_elem else ""
+                hotspots.append({
+                    "title": f"{name} (微博用户)",
+                    "category": "社会",
+                    "heat_score": self._calc_heat_score(i + 1, count),
+                    "source": "微博账号",
+                    "url": link,
+                    "description": info,
+                    "created_at": datetime.now().isoformat(),
+                    "sentiment": None,
+                    "sentiment_score": None,
+                    "ai_summary": None,
+                })
+            return hotspots
+        except Exception as e:
+            print(f"[Crawler] 微博用户搜索失败: {e}")
+            return []
+
+    def search_bilibili_user(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """B站搜索用户/UP主 - 无需 API Key"""
+        url = f"https://search.bilibili.com/all?keyword={requests.utils.quote(keyword)}&search_source=5"
+        html = self._safe_request(url)
+        if not html:
+            return []
+        try:
+            soup = BeautifulSoup(html, "lxml")
+            hotspots = []
+            items = soup.select("li.user-item, .up-item, .bili-user-card")
+            for i, item in enumerate(items[:count]):
+                name_elem = item.select_one(".up-name, .user-name, .title a, .name")
+                if not name_elem:
+                    continue
+                name = name_elem.get_text(strip=True)
+                if not name:
+                    continue
+                link = name_elem.get("href", "") if name_elem.name == "a" else ""
+                a_tag = item.find("a", href=True)
+                if a_tag and not link:
+                    link = a_tag.get("href", "")
+                if link and not link.startswith("http"):
+                    link = "https://search.bilibili.com" + link
+                fans_elem = item.select_one(".fans, .fans-num")
+                fans = fans_elem.get_text(strip=True) if fans_elem else ""
+                hotspots.append({
+                    "title": f"{name} (B站UP主)" if fans else name,
+                    "category": "娱乐",
+                    "heat_score": self._calc_heat_score(i + 1, count),
+                    "source": "B站账号",
+                    "url": link,
+                    "description": fans,
+                    "created_at": datetime.now().isoformat(),
+                    "sentiment": None,
+                    "sentiment_score": None,
+                    "ai_summary": None,
+                })
+            return hotspots
+        except Exception as e:
+            print(f"[Crawler] B站用户搜索失败: {e}")
+            return []
+
+    def search_zhihu_user(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """知乎搜索用户/官方账号 - 无需 API Key"""
+        url = f"https://www.zhihu.com/search?type=account&q={requests.utils.quote(keyword)}"
+        html = self._safe_request(url)
+        if not html:
+            return []
+        try:
+            soup = BeautifulSoup(html, "lxml")
+            hotspots = []
+            items = soup.select("div.UserItem, div.css-1ei5r9k, .Card")
+            for i, item in enumerate(items[:count]):
+                name_elem = item.select_one(".UserItem-name, .Name, .UserLink, .title a")
+                if not name_elem:
+                    continue
+                name = name_elem.get_text(strip=True)
+                if not name:
+                    continue
+                link = name_elem.get("href", "")
+                a_tag = item.find("a", href=True)
+                if a_tag and not link:
+                    link = a_tag.get("href", "")
+                if link and not link.startswith("http"):
+                    link = "https://www.zhihu.com" + link
+                desc_elem = item.select_one(".UserItem-headline, .Bio, .description")
+                description = desc_elem.get_text(strip=True) if desc_elem else ""
+                hotspots.append({
+                    "title": f"{name} (知乎用户)",
+                    "category": "社会",
+                    "heat_score": self._calc_heat_score(i + 1, count),
+                    "source": "知乎账号",
+                    "url": link,
+                    "description": description,
+                    "created_at": datetime.now().isoformat(),
+                    "sentiment": None,
+                    "sentiment_score": None,
+                    "ai_summary": None,
+                })
+            return hotspots
+        except Exception as e:
+            print(f"[Crawler] 知乎用户搜索失败: {e}")
+            return []
+
+    def _is_likely_account_name(self, keyword: str) -> bool:
+        """判断关键词是否可能是账号名（博主/官方/账号）"""
+        if not keyword or len(keyword) < 2 or len(keyword) > 30:
+            return False
+        search_intent_words = [
+            "新闻", "热搜", "什么", "怎么", "为什么", "如何", "哪里",
+            "多少", "几点", "时间", "价格", "多少钱", "评价", "测评",
+            "排名", "榜单", "列表", "最新", "今日", "昨天", "明天",
+            "攻略", "教程", "方法", "技巧", "步骤", "流程"
+        ]
+        keyword_lower = keyword.lower()
+        for word in search_intent_words:
+            if word in keyword_lower:
+                return False
+        account_suffixes = ["官方", "工作室", "官网", "账号", "号", "博主", "UP", "主", "君", "酱"]
+        for suffix in account_suffixes:
+            if keyword.endswith(suffix) or suffix in keyword:
+                return True
+        if len(keyword) <= 8 and " " not in keyword:
+            return True
+        return False
+
+    def search_account(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """搜索账号信息 - 尝试多个平台的账号搜索"""
+        all_results = []
+        search_methods = [
+            ("微博账号", self.search_weibo_user),
+            ("B站账号", self.search_bilibili_user),
+            ("知乎账号", self.search_zhihu_user),
+        ]
+        for source_name, method in search_methods:
+            try:
+                results = method(keyword=keyword, count=count // len(search_methods) + 2)
+                for r in results:
+                    r["source"] = source_name
+                all_results.extend(results)
+                if len(all_results) >= count:
+                    break
+            except Exception as e:
+                print(f"[Crawler] {source_name} 账号搜索失败: {e}")
+                continue
+        all_results.sort(key=lambda x: x["heat_score"], reverse=True)
+        return all_results[:count]
+
+    def fetch_baidu_hot(self, count: int = 20) -> List[Dict[str, Any]]:
+        html = self._safe_request(self.DATA_SOURCES["baidu"]["url"])
+        if not html:
+            return []
+        try:
+            hotspots = []
+            # 百度热搜页面将数据嵌入 HTML 中的 JSON 字段，使用正则提取标题
+            nav_words = {"首页", "热搜", "文娱", "民生", "财经", "科技", "体育", "军事"}
+            pattern = r'"title"\s*:\s*"([^"]+)"'
+            matches = re.findall(pattern, html)
+            # 过滤掉导航项和过短的标题
+            titles = [m for m in matches if m not in nav_words and len(m) > 2]
+            # 去重，保持顺序
+            seen = set()
+            unique_titles = []
+            for t in titles:
+                if t not in seen:
+                    seen.add(t)
+                    unique_titles.append(t)
+            for i, title in enumerate(unique_titles[:count]):
+                hotspots.append({
+                    "title": title,
+                    "category": self._categorize(title),
+                    "heat_score": self._calc_heat_score(i + 1, len(unique_titles)),
                     "source": "百度热搜",
-                    "url": url,
+                    "url": "https://top.baidu.com/board?tab=realtime",
                     "created_at": datetime.now().isoformat(),
                     "sentiment": None,
                     "sentiment_score": None,
@@ -258,6 +508,12 @@ class CrawlerService:
             "zhihu": self.fetch_zhihu_hot,
             "github": self.fetch_github_trending,
             "baidu": self.fetch_baidu_hot,
+            # 搜索源（无需 API Key）
+            "baidu_search": self.search_baidu,
+            "bing_search": self.search_bing,
+            "weibo_user": self.search_weibo_user,
+            "bilibili_user": self.search_bilibili_user,
+            "zhihu_user": self.search_zhihu_user,
         }
         method = fetch_methods.get(source_key)
         if not method:

@@ -28,27 +28,39 @@ cp .env.example .env
 ```
 
 ### 3. 启动后端
+**注意：必须从项目根目录启动，并设置 `PYTHONPATH`**
+
 ```bash
 # 方式 1：双击运行
 start.bat
 
-# 方式 2：命令行
-cd backend
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# 方式 2：命令行（从项目根目录运行）
+cd e:\zhy_aihotspot_project
+set PYTHONPATH=e:\zhy_aihotspot_project
+python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### 4. 打开前端
-直接在浏览器中打开：
+### 4. 启动前端（HTTP 服务器）
+**前端必须通过 HTTP 服务器访问，不能直接用 `file://` 协议打开 `index.html`，否则会出现 CORS 问题和离线模式。**
+
+```bash
+# 从 frontend 目录启动静态服务器
+cd e:\zhy_aihotspot_project\frontend
+python -m http.server 8080
 ```
-e:\zhy_aihotspot_project\frontend\index.html
+
+然后在浏览器中打开：
+```
+http://localhost:8080/index.html
 ```
 
 ### 5. 访问地址
-| 服务 | 地址 |
-|------|------|
-| 前端页面 | 浏览器打开 `frontend/index.html` |
-| 后端 API | `http://localhost:8000` |
-| API 文档 (Swagger) | `http://localhost:8000/docs` |
+| 服务 | 地址 | 说明 |
+|------|------|------|
+| 前端页面 | `http://localhost:8080/index.html` | 必须通过 HTTP 访问，不可 `file://` |
+| 后端 API | `http://localhost:8000` | FastAPI 后端服务 |
+| API 文档 (Swagger) | `http://localhost:8000/docs` | 在线 API 测试 |
+| 健康检查 | `http://localhost:8000/health` | 服务状态检查 |
 
 ## 📁 项目结构
 
@@ -76,11 +88,11 @@ e:\zhy_aihotspot_project\
 │           └── source_service.py     # 信息源管理服务
 │
 └── frontend\
-    ├── index.html            # 前端主页面
+    ├── index.html            # 前端主页面 (HotPulse 暗黑玻璃拟态 UI)
     ├── css\
-    │   └── style.css         # 自定义样式 (玻璃拟态、动画)
+    │   └── style.css         # 自定义样式 (玻璃拟态、Bento 卡片、动画)
     └── js\
-        └── app.js            # 前端逻辑 (API 调用、Chart.js 图表)
+        └── app.js            # 前端逻辑 (API 调用、Chart.js 图表、监控关键词管理)
 ```
 
 ## 🔌 API 接口列表
@@ -113,7 +125,8 @@ e:\zhy_aihotspot_project\
 4. **AI 情感分析**：调用 OpenRouter 分析情感倾向、摘要、关键词、趋势预测
 5. **每日 AI 洞察报告**：生成 Markdown 格式的每日报告
 6. **信息源管理**：启用/禁用数据源，查看抓取状态与统计
-7. **模拟降级**：无 API Key 时自动使用模拟数据，系统仍可正常运行
+7. **监控关键词管理**：添加/启用-禁用/删除监控关键词，前端卡片式管理界面
+8. **模拟降级**：无 API Key 时自动使用模拟数据，系统仍可正常运行
 
 ## 🧪 测试
 

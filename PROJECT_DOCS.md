@@ -25,7 +25,7 @@ AI 热点话题监测看板（AI Hotspot Radar Dashboard）
 | 前端 | HTML5 + Tailwind CSS + Vanilla JS + Chart.js | - | 玻璃拟态 UI，响应式布局 |
 | 后端 | Python + FastAPI | 3.8+ | 轻量级 REST API |
 | AI 服务 | OpenRouter | - | GPT-3.5/4 等多模型支持 |
-| 数据 | 模拟数据（可扩展） | - | 后续可接入真实 API |
+| 数据 | 真实网页爬虫 | - | 微博/B站/知乎/GitHub/百度热搜 |
 
 ### 2.2 系统架构图
 
@@ -62,13 +62,13 @@ e:\zhy_aihotspot_project\
 │       ├── routes\
 │       │   └── hotspots.py         # API 路由定义
 │       └── services\
-│           ├── data_service.py     # 模拟数据服务 (DataService)
+│           ├── data_service.py     # 数据服务 (热点/趋势/分类/统计)
 │           └── openrouter.py       # OpenRouter AI 服务
 │
 ├── frontend\
-│   ├── index.html                  # 前端主页面
+│   ├── index.html                  # 前端主页面 (HotPulse 暗黑玻璃拟态 UI)
 │   ├── css\
-│   │   └── style.css               # 自定义样式 (玻璃拟态、动画)
+│   │   └── style.css               # 自定义样式 (玻璃拟态、Bento 卡片、动画)
 │   └── js\
 ## 4. 功能模块
 
@@ -232,19 +232,31 @@ pip install -r requirements.txt
 start.bat
 
 # 方式 2：命令行
-cd backend
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+set PYTHONPATH=e:\zhy_aihotspot_project
+python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### 8.4 打开前端
-直接在浏览器中打开：
+### 8.4 启动前端（HTTP 服务器）
+**前端必须通过 HTTP 服务器访问，不能直接用 `file://` 协议打开 `index.html`，否则会出现 CORS 问题和离线模式。**
+
+```bash
+# 从 frontend 目录启动静态服务器
+cd e:\zhy_aihotspot_project\frontend
+python -m http.server 8080
 ```
-e:\zhy_aihotspot_project\frontend\index.html
+
+然后在浏览器中打开：
+```
+http://localhost:8080/index.html
 ```
 
 ### 8.5 访问地址
-| 服务 | 地址 |
-|------|------|
+| 服务 | 地址 | 说明 |
+|------|------|------|
+| 前端页面 | `http://localhost:8080/index.html` | 必须通过 HTTP 访问，不可 `file://` |
+| 后端 API | `http://localhost:8000` | FastAPI 后端服务 |
+| API 文档 | `http://localhost:8000/docs` | Swagger UI 在线测试 |
+| 健康检查 | `http://localhost:8000/health` | 服务状态检查 |
 ## 9. 测试报告
 
 ### 9.1 测试环境
@@ -270,7 +282,7 @@ e:\zhy_aihotspot_project\frontend\index.html
 - `test_api.py`：综合测试 (启动服务 + 测试所有端点)
 - `test_endpoints.py`：端点详细测试 (需服务已启动)
 ---
-| 前端页面 | 浏览器打开 index.html |
+| 前端页面 | http://localhost:8080/index.html |
 | 后端 API | http://localhost:8000 |
 | API 文档 | http://localhost:8000/docs |
 ---
@@ -309,7 +321,7 @@ e:\zhy_aihotspot_project\frontend\index.html
 }
 ## 11. 备注
 
-- 当前使用模拟数据，生产环境需接入真实数据源
+- 后端已接入真实数据源 (微博/B站/知乎/GitHub/百度热搜)，OpenRouter API Key 未配置时自动降级为模拟数据
 - OpenRouter API Key 未配置时系统自动降级为模拟模式
 - 前端为纯静态页面，可部署到任何静态托管服务 (GitHub Pages、Vercel 等)
 - 后端支持 CORS，可跨域访问
@@ -334,7 +346,7 @@ e:\zhy_aihotspot_project\frontend\index.html
 - 正面情感占比
 - AI 报告生成状态
 ---
-│       └── app.js                  # 前端逻辑 (API 调用、Chart.js 图表)
+│       └── app.js                  # 前端逻辑 (API 调用、Chart.js 图表、监控关键词管理)
 │
 └── tests\                          # 测试目录 (预留)
 ---

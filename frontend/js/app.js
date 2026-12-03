@@ -17,8 +17,9 @@ let userConfig = {
 async function loadDashboard() {
     try {
         showLoading(true);
+        const filterParams = getFilterParams();
         const [hotspotsRes, trendsRes, categoriesRes] = await Promise.all([
-            fetch(`${API_BASE}/hotspots`),
+            fetch(`${API_BASE}/hotspots?${filterParams}`),
             fetch(`${API_BASE}/trends`),
             fetch(`${API_BASE}/categories`),
         ]);
@@ -125,7 +126,6 @@ function renderHotstream(hotspots) {
         const priorityBadge = getPriorityBadge(hotspot.heat_score);
         const sourceIcon = getSourceIcon(hotspot.source);
         const heatColor = hotspot.heat_score >= 80 ? 'text-rose-400' : hotspot.heat_score >= 50 ? 'text-amber-400' : 'text-emerald-400';
-        const relevance = Math.min(95, Math.max(60, Math.floor(70 + Math.random() * 25)));
         const summary = hotspot.ai_summary || '暂无 AI 摘要，点击查看深度分析';
 
         const item = document.createElement('div');
@@ -145,8 +145,6 @@ function renderHotstream(hotspots) {
                     ${sourceIcon}
                 </div>
                 <span class="text-xs text-slate-400 font-mono">${hotspot.source}</span>
-                <span class="w-1 h-1 bg-slate-700 rounded-full mx-1"></span>
-                <span class="text-[10px] model-tag px-2 py-0.5 rounded">Claude Opus 4.6</span>
             </div>
             <h4 class="text-sm font-bold text-white mb-1.5 group-hover:text-cyan-400 transition-colors line-clamp-2">
                 ${hotspot.title}
@@ -155,10 +153,6 @@ function renderHotstream(hotspots) {
                 ${summary}
             </p>
             <div class="flex items-center justify-between pt-3 border-t border-white/[0.03]">
-                <div class="flex items-center gap-1">
-                    <i class="fas fa-percentage text-[10px] text-slate-500"></i>
-                    <span class="text-[11px] text-slate-400 font-mono">相关性 ${relevance}%</span>
-                </div>
                 <span class="text-xs font-mono ${heatColor}">${hotspot.heat_score}</span>
             </div>
         `;
@@ -494,64 +488,76 @@ function showMainPage() {
     document.getElementById('search-page').classList.add('hidden');
 }
 
-// 搜索热点
-function searchHotspots() {
-    const keyword = document.getElementById('search-input').value.toLowerCase();
+// 搜索热点 - 调用后端搜索 API（支持账号检测）
+async function searchHotspots() {
+    const keyword = document.getElementById('search-input').value.trim();
     const container = document.getElementById('search-results');
     container.innerHTML = '';
 
-    // 从当前已加载的热点中搜索（需要重新获取所有热点）
-    fetch(`${API_BASE}/hotspots`)
-        .then(res => res.json())
-        .then(data => {
-            const results = data.items.filter(h =>
-                h.title.toLowerCase().includes(keyword) ||
-                h.source.toLowerCase().includes(keyword) ||
-                h.category.toLowerCase().includes(keyword)
-            );
+    if (!keyword) {
+        container.innerHTML = '<div class="p-4 text-center text-slate-500 text-sm">请输入搜索关键词</div>';
+        return;
+    }
 
-            if (results.length === 0) {
-                container.innerHTML = '<div class="p-4 text-center text-slate-500 text-sm">未找到匹配结果</div>';
-                return;
-            }
+    // 显示加载状态
+    container.innerHTML = '<div class="p-4 text-center text-slate-400 text-sm"><i class="fas fa-circle-notch fa-spin"></i> 搜索中...</div>';
 
-            results.forEach(hotspot => {
-                const item = document.createElement('div');
-                item.className = 'p-3 border border-white/[0.04] rounded-lg bg-[rgba(255,255,255,0.02)] cursor-pointer hover:bg-[rgba(255,255,255,0.04)] transition-colors';
-                item.onclick = () => {
-                    showMainPage();
-                    viewHotspotDetail(hotspot.id);
-                };
-                item.innerHTML = `
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="text-sm font-bold text-white">${hotspot.title}</div>
-                            <div class="flex items-center gap-2 mt-1">
-                                <span class="text-xs text-slate-400 font-mono">${hotspot.source}</span>
-                                <span class="text-xs font-mono text-slate-500">${hotspot.category}</span>
-                            </div>
+    try {
+        const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(keyword)}&count=20`);
+        if (!res.ok) throw new Error('搜索接口不可用');
+
+        const data = await res.json();
+        const results = data.results;
+        const isAccount = data.is_account;
+
+        if (results.length === 0) {
+            container.innerHTML = '<div class="p-4 text-center text-slate-500 text-sm">未找到匹配结果</div>';
+            return;
+        }
+
+        // 显示搜索类型标识
+        const typeLabel = isAccount
+            ? '<span class="text-xs font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">账号搜索</span>'
+            : '<span class="text-xs font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded">关键词搜索</span>';
+
+        container.innerHTML = `<div class="mb-3 flex items-center gap-2">
+            ${typeLabel}
+            <span class="text-xs text-slate-500">共 ${data.total} 条结果</span>
+        </div>`;
+
+        results.forEach(item => {
+            const el = document.createElement('div');
+            el.className = 'p-3 border border-white/[0.04] rounded-lg bg-[rgba(255,255,255,0.02)] cursor-pointer hover:bg-[rgba(255,255,255,0.04)] transition-colors hot-item';
+            el.onclick = () => {
+                if (item.url) {
+                    window.open(item.url, '_blank');
+                }
+            };
+            const desc = item.description ? `<div class="text-xs text-slate-400 mt-1 line-clamp-2">${item.description}</div>` : '';
+            el.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-sm font-bold text-white">${item.title}</div>
+                        <div class="flex items-center gap-2 mt-1">
+                            <span class="text-xs text-slate-400 font-mono">${item.source}</span>
+                            <span class="text-xs font-mono text-slate-500">${item.category}</span>
                         </div>
-                        <span class="text-xs font-mono text-cyan-400">${hotspot.heat_score}</span>
+                        ${desc}
                     </div>
-                `;
-                container.appendChild(item);
-            });
-        })
-        .catch(err => {
-            console.error('搜索失败:', err);
-            container.innerHTML = '<div class="p-4 text-center text-rose-500 text-sm">搜索失败</div>';
+                    <span class="text-xs font-mono text-cyan-400">${item.heat_score}</span>
+                </div>
+            `;
+            container.appendChild(el);
         });
+    } catch (err) {
+        console.error('搜索失败:', err);
+        container.innerHTML = '<div class="p-4 text-center text-rose-500 text-sm">搜索失败，请稍后重试</div>';
+    }
 }
 
 // ========== 监控词功能 ==========
-let monitorKeywords = [
-    { keyword: 'DeepSeek', enabled: true, hotCount: 0 },
-    { keyword: 'AI教程', enabled: true, hotCount: 0 },
-    { keyword: '程序员鱼皮', enabled: true, hotCount: 0 },
-    { keyword: 'Agent Teams', enabled: true, hotCount: 0 },
-    { keyword: 'Claude', enabled: true, hotCount: 3 },
-    { keyword: 'Vibe Coding', enabled: true, hotCount: 25 },
-];
+// 监控关键词由用户自行添加，不再使用模拟数据
+let monitorKeywords = [];
 
 function addMonitorKeyword() {
     const input = document.getElementById('monitor-keyword-input');
@@ -625,7 +631,229 @@ loadDashboard = async function() {
     renderMonitorKeywords();
 };
 
+// ========== 筛选与排序逻辑 ==========
+let currentFilters = {
+    sort: 'heat_desc',
+    category: '',
+    source: '',
+    sentiment: '',
+    heat_min: '',
+    heat_max: '',
+    time_range: '',
+    has_ai_summary: '',
+    q: '',
+    limit: 50,
+};
+
+function getFilterParams() {
+    const params = new URLSearchParams();
+    if (currentFilters.sort) params.append('sort', currentFilters.sort);
+    if (currentFilters.category) params.append('category', currentFilters.category);
+    if (currentFilters.source) params.append('source', currentFilters.source);
+    if (currentFilters.sentiment) params.append('sentiment', currentFilters.sentiment);
+    if (currentFilters.heat_min !== '') params.append('heat_min', currentFilters.heat_min);
+    if (currentFilters.heat_max !== '') params.append('heat_max', currentFilters.heat_max);
+    if (currentFilters.time_range) params.append('time_range', currentFilters.time_range);
+    if (currentFilters.has_ai_summary !== '') params.append('has_ai_summary', currentFilters.has_ai_summary);
+    if (currentFilters.q) params.append('q', currentFilters.q);
+    params.append('limit', currentFilters.limit);
+    return params.toString();
+}
+
+function updateFilterStatus() {
+    const statusEl = document.getElementById('filter-status');
+    const statusTextEl = document.getElementById('filter-status-text');
+    if (!statusEl || !statusTextEl) return;
+
+    const active = [];
+    if (currentFilters.sort && currentFilters.sort !== 'heat_desc') active.push(`排序:${currentFilters.sort}`);
+    if (currentFilters.category) active.push(`分类:${currentFilters.category}`);
+    if (currentFilters.source) active.push(`来源:${currentFilters.source}`);
+    if (currentFilters.sentiment) active.push(`情感:${currentFilters.sentiment}`);
+    if (currentFilters.heat_min || currentFilters.heat_max) active.push(`热度:${currentFilters.heat_min || 0}-${currentFilters.heat_max || 100}`);
+    if (currentFilters.time_range) active.push(`时间:${currentFilters.time_range}`);
+    if (currentFilters.has_ai_summary !== '') active.push(`AI:${currentFilters.has_ai_summary === 'true' ? '已分析' : '未分析'}`);
+    if (currentFilters.q) active.push(`关键词:${currentFilters.q}`);
+
+    if (active.length > 0) {
+        statusTextEl.textContent = active.join(' | ');
+        statusEl.classList.remove('hidden');
+    } else {
+        statusEl.classList.add('hidden');
+    }
+}
+
+function syncFilterUI() {
+    document.getElementById('filter-sort').value = currentFilters.sort;
+    document.getElementById('filter-category').value = currentFilters.category;
+    document.getElementById('filter-source').value = currentFilters.source;
+    document.getElementById('filter-sentiment').value = currentFilters.sentiment;
+    document.getElementById('filter-heat').value = currentFilters.heat_min ? (currentFilters.heat_min + ',' + (currentFilters.heat_max || '100')) : '';
+    document.getElementById('filter-time').value = currentFilters.time_range;
+    document.getElementById('filter-ai').value = currentFilters.has_ai_summary;
+    document.getElementById('filter-keyword').value = currentFilters.q;
+    updateFilterStatus();
+}
+
+function applyFilters() {
+    currentFilters.sort = document.getElementById('filter-sort').value;
+    currentFilters.category = document.getElementById('filter-category').value;
+    currentFilters.source = document.getElementById('filter-source').value;
+    currentFilters.sentiment = document.getElementById('filter-sentiment').value;
+
+    const heatVal = document.getElementById('filter-heat').value;
+    if (heatVal) {
+        const parts = heatVal.split(',');
+        currentFilters.heat_min = parts[0];
+        currentFilters.heat_max = parts[1];
+    } else {
+        currentFilters.heat_min = '';
+        currentFilters.heat_max = '';
+    }
+
+    currentFilters.time_range = document.getElementById('filter-time').value;
+    currentFilters.has_ai_summary = document.getElementById('filter-ai').value;
+    currentFilters.q = document.getElementById('filter-keyword').value.trim();
+
+    updateFilterStatus();
+    loadDashboard();
+}
+
+function resetFilters() {
+    currentFilters = {
+        sort: 'heat_desc',
+        category: '',
+        source: '',
+        sentiment: '',
+        heat_min: '',
+        heat_max: '',
+        time_range: '',
+        has_ai_summary: '',
+        q: '',
+        limit: 50,
+    };
+    syncFilterUI();
+    loadDashboard();
+}
+
 // 初始化
 document.addEventListener('DOMContentLoaded', () => {
+    // 插入筛选栏 HTML（第一部分：排序、分类、来源）
+    const mainPage = document.getElementById('main-page');
+    const filterBarPart1 = `
+    <div id="filter-bar" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-6">
+        <div class="rounded-xl border border-white/[0.06] bg-[rgba(17,17,26,0.6)] backdrop-blur-sm p-5">
+            <div class="flex flex-wrap items-center gap-3 mb-3">
+                <div class="flex items-center gap-2">
+                    <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">排序</label>
+                    <select id="filter-sort" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                        <option value="heat_desc">热度降序</option>
+                        <option value="heat_asc">热度升序</option>
+                        <option value="time_desc">时间降序</option>
+                        <option value="time_asc">时间升序</option>
+                        <option value="sentiment_desc">情感正面优先</option>
+                        <option value="sentiment_asc">情感负面优先</option>
+                        <option value="comprehensive">综合排序</option>
+                        <option value="source">来源分组</option>
+                        <option value="title_len">标题长度</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">分类</label>
+                    <select id="filter-category" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                        <option value="">全部</option>
+                        <option value="科技">科技</option>
+                        <option value="娱乐">娱乐</option>
+                        <option value="体育">体育</option>
+                        <option value="财经">财经</option>
+                        <option value="社会">社会</option>
+                        <option value="健康">健康</option>
+                        <option value="教育">教育</option>
+                        <option value="旅游">旅游</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">来源</label>
+                    <select id="filter-source" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                        <option value="">全部</option>
+                        <option value="微博">微博</option>
+                        <option value="B站">B站</option>
+                        <option value="知乎">知乎</option>
+                        <option value="GitHub Trending">GitHub Trending</option>
+                        <option value="百度热搜">百度热搜</option>
+                        <option value="百度搜索">百度搜索</option>
+                        <option value="Bing搜索">Bing搜索</option>
+                        <option value="微博账号">微博账号</option>
+                        <option value="B站账号">B站账号</option>
+                        <option value="知乎账号">知乎账号</option>
+                    </select>
+                </div>
+            </div>
+    `;
+    mainPage.insertAdjacentHTML('afterbegin', filterBarPart1);
+
+    // 插入筛选栏 HTML（第二部分：情感、热度、时间、AI、关键词、按钮）
+    const filterContainer = mainPage.querySelector('#filter-bar > div');
+    const filterBarPart2 = `
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">情感</label>
+                        <select id="filter-sentiment" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                            <option value="">全部</option>
+                            <option value="positive">正面</option>
+                            <option value="neutral">中性</option>
+                            <option value="negative">负面</option>
+                            <option value="unanalyzed">未分析</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">热度</label>
+                        <select id="filter-heat" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                            <option value="">全部</option>
+                            <option value="80,100">高热度 (80-100)</option>
+                            <option value="50,79">中热度 (50-79)</option>
+                            <option value="0,49">低热度 (0-49)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">时间</label>
+                        <select id="filter-time" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                            <option value="">全部</option>
+                            <option value="today">今日</option>
+                            <option value="3days">近3天</option>
+                            <option value="7days">近7天</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium">AI摘要</label>
+                        <select id="filter-ai" class="bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-cyan-500 transition-all">
+                            <option value="">全部</option>
+                            <option value="true">已分析</option>
+                            <option value="false">未分析</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 flex items-center gap-2">
+                        <label class="text-[10px] text-slate-500 uppercase tracking-wider font-medium hidden sm:block">关键词</label>
+                        <input type="text" id="filter-keyword" placeholder="搜索标题..." class="flex-1 bg-slate-900/50 border border-white/[0.1] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 transition-all">
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="applyFilters()" class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all hover:shadow-lg hover:shadow-cyan-500/30">
+                            应用筛选
+                        </button>
+                        <button onclick="resetFilters()" class="bg-slate-800/50 border border-white/[0.1] text-slate-400 px-4 py-2 rounded-lg text-xs font-medium transition-all hover:bg-slate-800 hover:text-white">
+                            重置
+                        </button>
+                    </div>
+                </div>
+                <div id="filter-status" class="mt-3 flex items-center gap-2 text-xs text-slate-500 hidden">
+                    <span class="font-mono">当前筛选：</span>
+                    <span id="filter-status-text"></span>
+                </div>
+            </div>
+        </div>
+    `;
+    filterContainer.insertAdjacentHTML('beforeend', filterBarPart2);
+
+    syncFilterUI();
     loadDashboard();
 });

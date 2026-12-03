@@ -9,6 +9,27 @@ class DataService:
 
     CATEGORIES = ["科技", "娱乐", "体育", "财经", "社会", "健康", "教育", "旅游"]
 
+    SOURCE_TYPES = {
+        "社交": ["微博"],
+        "视频": ["B站"],
+        "社区": ["知乎"],
+        "科技": ["GitHub Trending"],
+        "搜索": ["百度热搜", "百度搜索", "Bing搜索"],
+        "账号": ["微博账号", "B站账号", "知乎账号"],
+    }
+
+    SORT_OPTIONS = {
+        "heat_desc": "热度降序",
+        "heat_asc": "热度升序",
+        "time_desc": "时间降序",
+        "time_asc": "时间升序",
+        "sentiment_desc": "情感正面优先",
+        "sentiment_asc": "情感负面优先",
+        "comprehensive": "综合排序",
+        "source": "来源分组",
+        "title_len": "标题长度",
+    }
+
     def __init__(self):
         self.hotspots: List[Dict[str, Any]] = []
         self._next_id = 1
@@ -38,6 +59,117 @@ class DataService:
 
     def get_all_hotspots(self) -> List[Dict[str, Any]]:
         return sorted(self.hotspots, key=lambda x: x["heat_score"], reverse=True)
+
+    def filter_and_sort_hotspots(
+        self,
+        sort: str = "heat_desc",
+        category: Optional[str] = None,
+        source: Optional[str] = None,
+        sentiment: Optional[str] = None,
+        heat_min: Optional[float] = None,
+        heat_max: Optional[float] = None,
+        time_range: Optional[str] = None,
+        has_ai_summary: Optional[bool] = None,
+        q: Optional[str] = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """对热点数据进行筛选和排序"""
+        items = list(self.hotspots)
+
+        # ========== 筛选 ==========
+        if category:
+            items = [h for h in items if h.get("category") == category]
+
+        if source:
+            items = [h for h in items if h.get("source") == source]
+
+        if sentiment:
+            if sentiment == "positive":
+                items = [h for h in items if h.get("sentiment_score") is not None and h["sentiment_score"] > 0.2]
+            elif sentiment == "neutral":
+                items = [h for h in items if h.get("sentiment_score") is not None and -0.2 <= h["sentiment_score"] <= 0.2]
+            elif sentiment == "negative":
+                items = [h for h in items if h.get("sentiment_score") is not None and h["sentiment_score"] < -0.2]
+            elif sentiment == "unanalyzed":
+                items = [h for h in items if h.get("sentiment") is None]
+
+        if heat_min is not None:
+            items = [h for h in items if h.get("heat_score", 0) >= heat_min]
+        if heat_max is not None:
+            items = [h for h in items if h.get("heat_score", 100) <= heat_max]
+
+        if time_range:
+            now = datetime.now()
+            if time_range == "today":
+                cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            elif time_range == "3days":
+                cutoff = now - timedelta(days=3)
+            elif time_range == "7days":
+                cutoff = now - timedelta(days=7)
+            else:
+                cutoff = None
+            if cutoff:
+                items = [
+                    h
+                    for h in items
+                    if h.get("created_at") and datetime.fromisoformat(h["created_at"]) >= cutoff
+                ]
+
+        if has_ai_summary is not None:
+            if has_ai_summary:
+                items = [h for h in items if h.get("ai_summary")]
+            else:
+                items = [h for h in items if not h.get("ai_summary")]
+
+        if q:
+            q_lower = q.lower()
+            items = [
+                h for h in items if q_lower in h.get("title", "").lower()
+            ]
+
+        # ========== 排序 ==========
+        now = datetime.now()
+        if sort == "heat_desc":
+            items.sort(key=lambda x: x.get("heat_score", 0), reverse=True)
+        elif sort == "heat_asc":
+            items.sort(key=lambda x: x.get("heat_score", 0))
+        elif sort == "time_desc":
+            items.sort(
+                key=lambda x: x.get("created_at", ""), reverse=True
+            )
+        elif sort == "time_asc":
+            items.sort(key=lambda x: x.get("created_at", ""))
+        elif sort == "sentiment_desc":
+            items.sort(
+                key=lambda x: x.get("sentiment_score") if x.get("sentiment_score") is not None else -999,
+                reverse=True,
+            )
+        elif sort == "sentiment_asc":
+            items.sort(
+                key=lambda x: x.get("sentiment_score") if x.get("sentiment_score") is not None else 999,
+            )
+        elif sort == "comprehensive":
+            def comprehensive_score(h):
+                heat = h.get("heat_score", 0)
+                created = h.get("created_at")
+                if created:
+                    try:
+                        created_dt = datetime.fromisoformat(created)
+                        hours_ago = max((now - created_dt).total_seconds() / 3600, 0.1)
+                        time_weight = 1.0 / (1.0 + hours_ago / 24)
+                    except Exception:
+                        time_weight = 0.5
+                else:
+                    time_weight = 0.5
+                return heat * time_weight
+
+            items.sort(key=comprehensive_score, reverse=True)
+        elif sort == "source":
+            items.sort(key=lambda x: x.get("source", ""))
+        elif sort == "title_len":
+            items.sort(key=lambda x: len(x.get("title", "")), reverse=True)
+
+        return items[:limit]
 
     def get_hotspot_by_id(self, hotspot_id: int) -> Optional[Dict[str, Any]]:
         for h in self.hotspots:
