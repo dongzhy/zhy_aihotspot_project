@@ -18,9 +18,24 @@ class HotspotCreate(HotspotBase):
 class HotspotResponse(HotspotBase):
     id: int
     created_at: datetime
+    # 发布时间（原始内容发布时间，不同于抓取时间）
+    publish_time: Optional[datetime] = None
+    # 描述/摘要
+    description: Optional[str] = None
+    # 互动数据
+    like_count: Optional[int] = 0
+    retweet_count: Optional[int] = 0
+    reply_count: Optional[int] = 0
+    view_count: Optional[int] = 0
+    # 作者信息
+    author_name: Optional[str] = None
+    author_verified: Optional[bool] = False
+    # AI 分析
     sentiment: Optional[str] = None
     sentiment_score: Optional[float] = None
     ai_summary: Optional[str] = None
+    ai_relevance_reason: Optional[str] = None  # AI 相关性分析理由
+    keywords: Optional[List[str]] = []  # 关键词标签
 
     class Config:
         from_attributes = True

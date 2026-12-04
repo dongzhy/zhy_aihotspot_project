@@ -126,38 +126,119 @@ function renderHotstream(hotspots) {
         const priorityBadge = getPriorityBadge(hotspot.heat_score);
         const sourceIcon = getSourceIcon(hotspot.source);
         const heatColor = hotspot.heat_score >= 80 ? 'text-rose-400' : hotspot.heat_score >= 50 ? 'text-amber-400' : 'text-emerald-400';
-        const summary = hotspot.ai_summary || '暂无 AI 摘要，点击查看深度分析';
+
+        // 时间格式化
+        const createdTime = hotspot.created_at ? new Date(hotspot.created_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '--';
+        const publishTime = hotspot.publish_time ? new Date(hotspot.publish_time).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '--';
+
+        // 互动数据
+        const likeCount = hotspot.like_count || 0;
+        const retweetCount = hotspot.retweet_count || 0;
+        const replyCount = hotspot.reply_count || 0;
+        const viewCount = hotspot.view_count || 0;
+
+        // 作者信息
+        const authorName = hotspot.author_name || '未知作者';
+        const authorVerified = hotspot.author_verified ? '<span class="text-[10px] text-cyan-400 bg-cyan-500/10 px-1.5 py-0.5 rounded border border-cyan-500/20">认证</span>' : '<span class="text-[10px] text-slate-500">普通</span>';
+
+        // 关键词标签
+        const keywords = hotspot.keywords || [];
+        const keywordTags = keywords.slice(0, 3).map(k => `<span class="text-[10px] text-slate-400 bg-slate-800/50 px-1.5 py-0.5 rounded border border-slate-700/30">${k}</span>`).join('');
+
+        // 描述内容
+        const description = hotspot.description || hotspot.ai_summary || '暂无描述';
 
         const item = document.createElement('div');
         item.className = `hot-item group p-4 border border-white/[0.04] bg-[rgba(255,255,255,0.02)] rounded-lg cursor-pointer`;
         item.onclick = () => viewHotspotDetail(hotspot.id);
 
         item.innerHTML = `
-            <div class="flex items-start justify-between mb-3">
+            <!-- 顶部：排名 + 时间 -->
+            <div class="flex items-start justify-between mb-2">
                 <div class="flex items-center gap-2">
                     ${priorityBadge}
-                    <span class="text-xs font-mono text-slate-500">#${hotspot.id}</span>
+                    <span class="text-[10px] font-mono text-slate-500">#${hotspot.id}</span>
                 </div>
-                <span class="text-xs text-slate-500 font-mono">${new Date(hotspot.created_at || Date.now()).toLocaleTimeString('zh-CN')}</span>
+                <div class="flex items-center gap-1 text-[10px] text-slate-500 font-mono">
+                    <span>抓取：${createdTime}</span>
+                    <span class="mx-1">|</span>
+                    <span>发布：${publishTime}</span>
+                </div>
             </div>
-            <div class="flex items-center gap-2 mb-2">
-                <div class="w-6 h-6 rounded flex items-center justify-center source-tag text-[10px]">
+
+            <!-- 来源 + 作者 -->
+            <div class="flex items-center gap-2 mb-1.5">
+                <div class="w-5 h-5 rounded flex items-center justify-center source-tag text-[9px]">
                     ${sourceIcon}
                 </div>
-                <span class="text-xs text-slate-400 font-mono">${hotspot.source}</span>
+                <span class="text-[10px] text-slate-400 font-mono">${hotspot.source}</span>
+                <span class="w-0.5 h-2 bg-slate-700 mx-1"></span>
+                <span class="text-[10px] text-slate-400">${authorName}</span>
+                ${authorVerified}
             </div>
-            <h4 class="text-sm font-bold text-white mb-1.5 group-hover:text-cyan-400 transition-colors line-clamp-2">
+
+            <!-- 标题 -->
+            <h4 class="text-sm font-bold text-white mb-1.5 group-hover:text-cyan-400 transition-colors line-clamp-1">
                 ${hotspot.title}
             </h4>
-            <p class="text-xs text-slate-400 mb-3 leading-relaxed line-clamp-2">
-                ${summary}
+
+            <!-- 描述 -->
+            <p class="text-xs text-slate-400 mb-2.5 leading-relaxed line-clamp-2">
+                ${description}
             </p>
-            <div class="flex items-center justify-between pt-3 border-t border-white/[0.03]">
-                <span class="text-xs font-mono ${heatColor}">${hotspot.heat_score}</span>
+
+            <!-- 互动数据行 -->
+            <div class="flex items-center gap-4 mb-2.5 border-b border-slate-800/30 pb-1">
+                <div class="flex items-center gap-1">
+                    <i class="fas fa-thumbs-up text-[10px] text-rose-400/60"></i>
+                    <span class="text-[10px] text-slate-300 font-mono">${likeCount}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <i class="fas fa-retweet text-[10px] text-cyan-400/60"></i>
+                    <span class="text-[10px] text-slate-300 font-mono">${retweetCount}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <i class="fas fa-comment text-[10px] text-amber-400/60"></i>
+                    <span class="text-[10px] text-slate-300 font-mono">${replyCount}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <i class="fas fa-eye text-[10px] text-emerald-400/60"></i>
+                    <span class="text-[10px] text-slate-300 font-mono">${viewCount}</span>
+                </div>
+            </div>
+
+            <!-- 关键词 + AI 相关性 -->
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex flex-wrap gap-1">
+                    ${keywordTags}
+                </div>
+                <div class="flex items-center gap-1 cursor-pointer hover:text-cyan-400 transition-colors" onclick="event.stopPropagation(); toggleAIReason(${hotspot.id})">
+                    <span class="text-[10px] text-cyan-400 font-mono">${hotspot.ai_relevance_reason ? '查看AI分析' : '暂无AI分析'}</span>
+                    <i class="fas fa-chevron-down text-[9px] text-slate-500"></i>
+                </div>
+            </div>
+
+            <!-- AI 相关性理由（折叠区域） -->
+            <div id="ai-reason-${hotspot.id}" class="mt-2 p-2 bg-slate-900/50 border border-slate-700/30 rounded text-[10px] text-slate-300 leading-relaxed hidden">
+                <span class="text-cyan-400 font-mono text-xs mr-1">▶</span> AI 相关性：${hotspot.ai_relevance_reason || '暂无'}
+            </div>
+
+            <!-- 底部：热度分数 -->
+            <div class="mt-3 pt-2 border-t border-white/[0.03] flex items-center justify-between">
+                <span class="text-[10px] font-mono ${heatColor}">${hotspot.heat_score}</span>
+                <span class="text-[10px] text-slate-500 font-mono">热度</span>
             </div>
         `;
         container.appendChild(item);
     });
+}
+
+// 切换 AI 相关性分析理由展开/折叠
+function toggleAIReason(hotspotId) {
+    const el = document.getElementById(`ai-reason-${hotspotId}`);
+    if (el) {
+        el.classList.toggle('hidden');
+    }
 }
 
 function renderTrendChart(data) {

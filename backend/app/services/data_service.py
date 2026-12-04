@@ -49,9 +49,19 @@ class DataService:
                 "source": h["source"],
                 "url": h.get("url", ""),
                 "created_at": h["created_at"],
+                "publish_time": h.get("publish_time"),
+                "description": h.get("description"),
+                "like_count": h.get("like_count", 0),
+                "retweet_count": h.get("retweet_count", 0),
+                "reply_count": h.get("reply_count", 0),
+                "view_count": h.get("view_count", 0),
+                "author_name": h.get("author_name"),
+                "author_verified": h.get("author_verified", False),
                 "sentiment": h.get("sentiment"),
                 "sentiment_score": h.get("sentiment_score"),
                 "ai_summary": h.get("ai_summary"),
+                "ai_relevance_reason": h.get("ai_relevance_reason"),
+                "keywords": h.get("keywords", []),
             })
             self._next_id += 1
         self._last_refresh = datetime.now()
