@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import List, Dict, Any, Optional
+import json
 from backend.app.models import TrendDataPoint, CategoryStat
 from backend.app.services.crawler_service import crawler_service
 
@@ -34,6 +36,9 @@ class DataService:
         self.hotspots: List[Dict[str, Any]] = []
         self._next_id = 1
         self._last_refresh: Optional[datetime] = None
+        self.data_file = Path("data/hotspots.json")
+        self.data_file.parent.mkdir(parents=True, exist_ok=True)
+        self.load_from_file()
 
     def refresh_from_crawler(self, per_source: int = 10) -> int:
         """从爬虫服务抓取所有启用的数据源，刷新热点列表"""
@@ -65,7 +70,36 @@ class DataService:
             })
             self._next_id += 1
         self._last_refresh = datetime.now()
+        self.save_to_file()
         return len(self.hotspots)
+
+    def save_to_file(self):
+        """将热点数据持久化到 JSON 文件"""
+        try:
+            data = {
+                "hotspots": self.hotspots,
+                "next_id": self._next_id,
+                "last_refresh": self._last_refresh.isoformat() if self._last_refresh else None,
+            }
+            with open(self.data_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[DataService] 保存数据失败: {e}")
+
+    def load_from_file(self):
+        """从 JSON 文件加载热点数据"""
+        try:
+            if not self.data_file.exists():
+                return
+            with open(self.data_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self.hotspots = data.get("hotspots", [])
+            self._next_id = data.get("next_id", 1)
+            if data.get("last_refresh"):
+                self._last_refresh = datetime.fromisoformat(data["last_refresh"])
+            print(f"[DataService] 从文件加载 {len(self.hotspots)} 条热点数据")
+        except Exception as e:
+            print(f"[DataService] 加载数据失败: {e}")
 
     def get_all_hotspots(self) -> List[Dict[str, Any]]:
         return sorted(self.hotspots, key=lambda x: x["heat_score"], reverse=True)
