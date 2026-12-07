@@ -261,31 +261,31 @@ class CrawlerService:
             print(f"[Crawler] 百度搜索失败: {e}")
             return []
 
-    def search_bing(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
-        """Bing 搜索 - 无需 API Key"""
-        url = f"https://cn.bing.com/search?q={requests.utils.quote(keyword)}"
+    def search_sogou(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
+        """搜狗搜索 - 无需 API Key，国内可用"""
+        url = f"https://www.sogou.com/web?query={requests.utils.quote(keyword)}"
         html = self._safe_request(url)
         if not html:
             return []
         try:
             soup = BeautifulSoup(html, "lxml")
             hotspots = []
-            items = soup.select("li.b_algo")
+            items = soup.select("div.vrwrap, .results .vrwrap")
             for i, item in enumerate(items[:count]):
-                title_elem = item.select_one("h2 a")
+                title_elem = item.select_one("h3 a, .pt a, h3 a")
                 if not title_elem:
                     continue
                 title = title_elem.get_text(strip=True)
                 if not title:
                     continue
                 link = title_elem.get("href", "")
-                desc_elem = item.select_one(".b_caption p, .b_snippet")
+                desc_elem = item.select_one(".pt-p, .text, .res-desc")
                 description = desc_elem.get_text(strip=True) if desc_elem else ""
                 hotspots.append({
                     "title": title,
                     "category": self._categorize(title),
                     "heat_score": self._calc_heat_score(i + 1, count),
-                    "source": "Bing搜索",
+                    "source": "搜狗搜索",
                     "url": link,
                     "description": description,
                     "created_at": datetime.now().isoformat(),
@@ -295,7 +295,7 @@ class CrawlerService:
                 })
             return hotspots
         except Exception as e:
-            print(f"[Crawler] Bing搜索失败: {e}")
+            print(f"[Crawler] 搜狗搜索失败: {e}")
             return []
 
     def search_weibo_user(self, keyword: str, count: int = 20) -> List[Dict[str, Any]]:
@@ -510,7 +510,7 @@ class CrawlerService:
             "baidu": self.fetch_baidu_hot,
             # 搜索源（无需 API Key）
             "baidu_search": self.search_baidu,
-            "bing_search": self.search_bing,
+            "sogou_search": self.search_sogou,
             "weibo_user": self.search_weibo_user,
             "bilibili_user": self.search_bilibili_user,
             "zhihu_user": self.search_zhihu_user,

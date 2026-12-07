@@ -255,11 +255,11 @@ async def search_hotspots(
             web_results = crawler_service.search_baidu(keyword=keyword, count=remaining)
             all_results.extend(web_results)
     else:
-        # 普通搜索：从百度和 Bing 获取结果
+        # 普通搜索：从百度和搜狗获取结果
         baidu_results = crawler_service.search_baidu(keyword=keyword, count=count // 2 + 5)
-        bing_results = crawler_service.search_bing(keyword=keyword, count=count // 2 + 5)
+        sogou_results = crawler_service.search_sogou(keyword=keyword, count=count // 2 + 5)
         all_results.extend(baidu_results)
-        all_results.extend(bing_results)
+        all_results.extend(sogou_results)
 
     # 去重（按标题）
     seen_titles = set()
@@ -295,10 +295,10 @@ async def get_search_sources():
                 "enabled": True,
             },
             {
-                "key": "bing_search",
-                "name": "Bing 搜索",
+                "key": "sogou_search",
+                "name": "搜狗搜索",
                 "type": "search",
-                "description": "Bing 网页搜索，无需 API Key",
+                "description": "搜狗网页搜索，无需 API Key，国内可用",
                 "enabled": True,
             },
             {

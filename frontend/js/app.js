@@ -2,7 +2,27 @@
  * AI 热点雷达 - 前端逻辑 (HotPulse 风格)
  */
 
-const API_BASE = 'http://localhost:8000/api';
+// API 配置 - 支持前端配置并保存到 localStorage，支持 file:// 直接打开
+const DEFAULT_API_BASE = 'http://localhost:8000/api';
+let API_BASE = loadApiBase();
+
+function loadApiBase() {
+    try {
+        const saved = localStorage.getItem('hotpulse_api_base');
+        return saved || DEFAULT_API_BASE;
+    } catch (e) {
+        return DEFAULT_API_BASE;
+    }
+}
+
+function saveApiBase(base) {
+    try {
+        localStorage.setItem('hotpulse_api_base', base);
+    } catch (e) {
+        console.warn('无法保存到 localStorage:', e);
+    }
+    API_BASE = base;
+}
 
 let trendChart = null;
 let categoryChart = null;
@@ -821,6 +841,49 @@ function resetFilters() {
 document.addEventListener('DOMContentLoaded', () => {
     syncFilterUI();
 
+    // 初始化配置显示
+    const apiBaseDisplay = document.getElementById('api-base-display');
+    if (apiBaseDisplay) {
+        apiBaseDisplay.textContent = API_BASE;
+    }
+
     syncFilterUI();
     loadDashboard();
+});
+
+// ========== API 配置模态框 ==========
+function openConfigModal() {
+    const modal = document.getElementById('config-modal');
+    const input = document.getElementById('config-api-base');
+    if (modal) modal.classList.remove('hidden');
+    if (input) input.value = API_BASE;
+}
+
+function closeConfigModal() {
+    const modal = document.getElementById('config-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function saveConfig() {
+    const input = document.getElementById('config-api-base');
+    if (!input) return;
+    const base = input.value.trim();
+    if (!base) {
+        alert('API 地址不能为空');
+        return;
+    }
+    // 移除尾部斜杠
+    const normalized = base.replace(/\/$/, '');
+    saveApiBase(normalized);
+    const display = document.getElementById('api-base-display');
+    if (display) display.textContent = normalized;
+    closeConfigModal();
+    loadDashboard();
+}
+
+// 按 ESC 关闭模态框
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        closeConfigModal();
+    }
 });
