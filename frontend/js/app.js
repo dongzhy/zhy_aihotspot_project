@@ -487,23 +487,6 @@ function closeReportModal() {
     setTimeout(() => modal.classList.add('hidden'), 300);
 }
 
-// ========== 信息源配置 ==========
-async function openConfigModal() {
-    await loadSourcesFromAPI();
-    document.getElementById('config-api-key').value = userConfig.apiKey || '';
-    document.getElementById('config-model').value = userConfig.model;
-    document.querySelectorAll('input[name="config-frequency"]').forEach(rb => {
-        rb.checked = rb.value === userConfig.frequency;
-    });
-    document.getElementById('config-modal').classList.remove('hidden');
-    requestAnimationFrame(() => {
-        document.getElementById('config-modal-content').classList.remove('scale-95', 'opacity-0');
-        document.getElementById('config-modal-content').classList.add('scale-100', 'opacity-100');
-        document.querySelector('#config-modal .backdrop-blur-sm').classList.remove('opacity-0');
-    });
-}
-
-function closeConfigModal() {
     const modal = document.getElementById('config-modal');
     const content = document.getElementById('config-modal-content');
     content.classList.remove('scale-100', 'opacity-100');
@@ -852,11 +835,18 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ========== API 配置模态框 ==========
+// 显示 API 配置模态框并填入当前 API 基础地址
 function openConfigModal() {
     const modal = document.getElementById('config-modal');
     const input = document.getElementById('config-api-base');
     if (modal) modal.classList.remove('hidden');
     if (input) input.value = API_BASE;
+    // 重置表单状态
+    document.getElementById('config-api-key').value = userConfig.apiKey || '';
+    document.getElementById('config-model').value = userConfig.model;
+    document.querySelectorAll('input[name="config-frequency"]').forEach(rb => {
+        rb.checked = rb.value === userConfig.frequency;
+    });
 }
 
 function closeConfigModal() {
